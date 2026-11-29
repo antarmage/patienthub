@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clinicalCareMode } from "./clinicalCareMode";
-import { prescriptionTestOptions } from "./prescriptionTests";
+import { clinicalCareMode, menopauseTabAllowed } from "./clinicalCareMode.ts";
+import { prescriptionTestOptions } from "./prescriptionTests.ts";
 
 test("patient types determine care rather than a static fertility fallback", () => {
     for (const [type, expected] of [
@@ -18,6 +18,17 @@ test("patient types determine care rather than a static fertility fallback", () 
     assert.equal(clinicalCareMode({ type: "Pregnant", mode: "ttc" }), "pregnancy");
     assert.equal(clinicalCareMode({ type: "MTP", pregnancyStatus: "Pregnant" }), "general");
     assert.equal(clinicalCareMode({ type: "PCOS", mode: "ttc" }), "hormone_care");
+});
+
+test("menopause tab is hidden outside eligible general and hormone care pathways", () => {
+    assert.equal(menopauseTabAllowed("pregnancy"), false);
+    assert.equal(menopauseTabAllowed("postpartum"), false);
+    assert.equal(menopauseTabAllowed("natural_conception"), false);
+    assert.equal(menopauseTabAllowed("induction"), false);
+    assert.equal(menopauseTabAllowed("iui"), false);
+    assert.equal(menopauseTabAllowed("ivf"), false);
+    assert.equal(menopauseTabAllowed("general"), true);
+    assert.equal(menopauseTabAllowed("hormone_care"), true);
 });
 
 test("non-fertility investigation options do not suggest follicular monitoring", () => {

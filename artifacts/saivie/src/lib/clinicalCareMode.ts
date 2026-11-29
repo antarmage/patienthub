@@ -19,3 +19,7 @@ export function clinicalCareMode(patient: { type?: unknown; mode?: unknown; preg
     if (/hormone|cycle/.test(mode)) return "hormone_care";
     return "general";
 }
+
+export function menopauseTabAllowed(careMode: string): boolean {
+    return careMode === "general" || careMode === "hormone_care";
+}

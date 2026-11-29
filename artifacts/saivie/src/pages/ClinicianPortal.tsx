@@ -51,7 +51,7 @@ import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustrat
 import { fetchDirectoryAppointments, directoryPatientIds, type DirectoryAppointment } from "@/lib/patientDirectory";
 import { pregnancyDatingFromLmp } from "@/lib/pregnancyDating";
 import { prescriptionTestOptions } from "@/lib/prescriptionTests";
-import { clinicalCareMode } from "@/lib/clinicalCareMode";
+import { clinicalCareMode, menopauseTabAllowed } from "@/lib/clinicalCareMode";
 import { clinicianNavigationSearch, readClinicianNavigation, type PatientDetailTab, type ConsultationStep } from "@/lib/clinicianNavigation";
 import { ObstetricExamination } from "@/components/ObstetricExamination";
 import { PregnancyMedicationIllustration } from "@/components/PregnancyMedicationIllustration";
@@ -461,6 +461,11 @@ export default function ClinicianPortal() {
   const [patientDetailTab, setPatientDetailTab] = useState<PatientDetailTab>(initialLocation.tab);
   const isPatientOverview = patientDetailTab !== 'postop' && patientDetailTab !== 'genome';
   const [consultationStep, setConsultationStep] = useState<ConsultationStep>(initialLocation.step);
+  useEffect(() => {
+    if (patientDetailTab === 'menopause' && !menopauseTabAllowed(careMode)) {
+      setPatientDetailTab('summary');
+    }
+  }, [careMode, patientDetailTab]);
   const [consultationEdits, setConsultationEdits] = useState<ConsultationSurveyEdits>({ answers: {} });
   const [assessmentEdits, setAssessmentEdits] = useState<{ key: string; draft: AssessmentDraft } | null>(null);
   const [notePreviewOpen, setNotePreviewOpen] = useState(false);
@@ -4674,7 +4679,7 @@ export default function ClinicianPortal() {
                 {[
                   { id: 'record' as const, label: 'Record' },
                   { id: 'medicine' as const, label: 'Medicine' },
-                  { id: 'menopause' as const, label: 'Menopause' },
+                  ...(menopauseTabAllowed(careMode) ? [{ id: 'menopause' as const, label: 'Menopause' }] : []),
                   ...(showPregnancyContext ? [{ id: 'vaccines' as const, label: 'Vaccines' }] : []),
                   { id: 'investigations' as const, label: 'Investigations' },
                   { id: 'postop' as const, label: 'Post-Op' },
@@ -4685,7 +4690,7 @@ export default function ClinicianPortal() {
               </nav>
             </header>
 
-            {patientDetailTab === 'menopause' && <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5">
+            {patientDetailTab === 'menopause' && menopauseTabAllowed(careMode) && <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5">
               <MenopauseCare key={`${selectedPatient.id}:${activeAppointment?.id || selectedPatient.appointmentId || ''}`} patientId={selectedPatient.id}
                 patientName={selectedPatient.name} audience="doctor" appointmentId={activeAppointment?.id || selectedPatient.appointmentId}
                 appointmentDate={activeAppointment?.date || selectedPatient.appointmentDate}

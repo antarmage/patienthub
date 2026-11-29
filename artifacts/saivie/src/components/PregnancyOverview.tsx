@@ -274,7 +274,40 @@ export function PregnancyOverview({
     ...appointments,
   ]);
   const history = historyRecord(patient.history),
-    pregnancy = historyRecord(historyRecord(history.onboarding).pregnancies);
+    historyOnboarding = historyRecord(history.onboarding),
+    pregnancy = historyRecord(historyOnboarding.pregnancies),
+    lifestyle = historyRecord(historyOnboarding.lifestyle),
+    gyn = historyRecord(historyOnboarding.gyn),
+    health = historyRecord(historyOnboarding.health),
+    obstetric = historyRecord(history.obstetric);
+  const obstetricGravida = historyText(obstetric.gravida);
+  const obstetricParity = historyText(obstetric.parity);
+  const pregnancyParity = [
+    historyText(pregnancy.vaginal) ? `Vaginal ${historyText(pregnancy.vaginal)}` : "",
+    historyText(pregnancy.cesarean) ? `C-section ${historyText(pregnancy.cesarean)}` : "",
+  ].filter(Boolean).join(", ");
+  const gravidaParity = obstetricGravida
+    ? `${obstetricGravida}${obstetricParity ? ` · Parity ${obstetricParity}` : pregnancyParity ? ` · ${pregnancyParity}` : ""}`
+    : historyText(pregnancy.total)
+      ? `Gravida ${historyText(pregnancy.total)}${obstetricParity ? ` · Parity ${obstetricParity}` : pregnancyParity ? ` · ${pregnancyParity}` : ""}`
+      : "Not recorded";
+  const relationship = historyText(lifestyle.relationship);
+  const marriedSince = historyText(obstetric.marriedSince)
+    || historyText(lifestyle.marriedSince)
+    || historyText(history.marriedSince)
+    || "Not recorded";
+  const contraception = historyText(patient.contraception)
+    || historyText(gyn.birthControl)
+    || "Not recorded";
+  const medicalHistory = historyText(history.medical)
+    || historyText(health.conditions)
+    || historyText(health.medicalDetails)
+    || "Not recorded";
+  const surgicalHistory = historyText(history.surgical)
+    || historyText(historyOnboarding.surgeries)
+    || historyText(health.surgeries)
+    || historyText(obstetric.surgicalHistory)
+    || "Not recorded";
   const risk = historyRecord(presentPatientRisk(patient.riskScore));
   const current = selected?.details.status === "current";
   const followUp = followUpQuery.data?.[String(patient.id)];
@@ -289,6 +322,12 @@ export function PregnancyOverview({
     .filter((visit) => visit.date === today)
     .sort((a, b) => Number(b.id) - Number(a.id));
   const checkInVisit = todayVisits[0];
+  const chiefComplaint = historyText(todayAppointments[0]?.chiefComplaint)
+    || historyText(todayAppointments[0]?.reason)
+    || historyText(checkInVisit?.chiefComplaint)
+    || historyText(checkInVisit?.subjective)
+    || historyText(historyOnboarding.chiefComplaint)
+    || "Not recorded";
   const checkInAppointment = checkInVisit
     ? todayAppointments.find(
         (appointment) =>
@@ -681,6 +720,22 @@ export function PregnancyOverview({
               {selected.details.notes}
             </p>
           )}
+        </section>
+      )}
+      {current && (
+        <section className={card} aria-label="Pregnancy clinical summary">
+          <h3 className="font-serif text-lg font-semibold">Pregnancy clinical summary</h3>
+          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div><dt className="text-xs text-muted-foreground">Gravida / parity</dt><dd className="mt-1 font-medium">{gravidaParity}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">LMP</dt><dd className="mt-1 font-medium">{dateLabel(selected?.details.lmp || (typeof patient.lmp === "string" ? patient.lmp : null))}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">EDD</dt><dd className="mt-1 font-medium">{gestation?.dueDate || "Not recorded"}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">POG</dt><dd className="mt-1 font-medium">{gestation ? `${gestation.weeks} weeks ${gestation.days} days · ${gestation.trimester}` : "Not recorded"}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Married since</dt><dd className="mt-1 font-medium">{relationship === "Married" && marriedSince !== "Not recorded" ? marriedSince : relationship || "Not recorded"}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Method of contraception</dt><dd className="mt-1 font-medium">{contraception}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Chief complaint</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{chiefComplaint}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Past medical history</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{medicalHistory}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Surgical history</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{surgicalHistory}</dd></div>
+          </dl>
         </section>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">

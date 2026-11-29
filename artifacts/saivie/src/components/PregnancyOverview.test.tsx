@@ -57,8 +57,15 @@ const patient = {
   history: {
     medical: "No",
     allergies: "None",
-    obstetric: { bloodGroup: "O+" },
-    onboarding: { pregnancies: { total: 2 } },
+    obstetric: { bloodGroup: "O+", gravida: "G2 P1", surgicalHistory: "Previous LSCS" },
+    marriedSince: "2022",
+    onboarding: {
+      pregnancies: { total: 2, vaginal: 1, cesarean: 0 },
+      lifestyle: { relationship: "Married" },
+      gyn: { birthControl: "None" },
+      health: { conditions: "Hypothyroidism" },
+      chiefComplaint: "Reduced fetal movement",
+    },
   },
 };
 const records = {
@@ -130,6 +137,23 @@ test("missing allergy and vitals artwork waits for ready sources and respects re
   assert.match(empty, /data-records-scenario="vitals"/);
   const recorded = render([current]);
   assert.doesNotMatch(recorded, /data-records-scenario="allergies"|data-records-scenario="vitals"/);
+});
+test("current pregnancy summary shows the requested clinical baseline fields", () => {
+  const html = render([current]);
+  assert.match(html, /Pregnancy clinical summary/);
+  assert.match(html, /Gravida \/ parity/);
+  assert.match(html, /G2 P1/);
+  assert.match(html, /EDD/);
+  assert.match(html, /POG/);
+  assert.match(html, /Married since/);
+  assert.match(html, /2022/);
+  assert.match(html, /Method of contraception/);
+  assert.match(html, /Chief complaint/);
+  assert.match(html, /Reduced fetal movement/);
+  assert.match(html, /Past medical history/);
+  assert.match(html, /Hypothyroidism/);
+  assert.match(html, /Surgical history/);
+  assert.match(html, /Previous LSCS/);
 });
 test("saved tabs default to current, don't leak older pregnancy values, and show explicit information gaps", () => {
   const html = render([past, current]);
