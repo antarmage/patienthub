@@ -17,6 +17,7 @@ import { MedicineFrequencyInput } from "@/components/MedicineFrequencyInput";
 import { ReportReadingButton } from "@/components/ReportReadingButton";
 import { useToast } from "@/hooks/use-toast";
 import { VaccinationScheduleSettings } from "@/components/VaccinationScheduleSettings";
+import { PregnancyInvestigationSopSettings } from "@/components/PregnancyInvestigationSopSettings";
 import { ReceptionAccessSettings } from "@/components/ReceptionAccessSettings";
 import { GoogleMeetSettings } from "@/components/GoogleMeetSettings";
 import { PortalNavigation } from "@/components/PortalNavigation";
@@ -52,6 +53,7 @@ import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustrat
 import { fetchDirectoryAppointments, directoryPatientIds, type DirectoryAppointment } from "@/lib/patientDirectory";
 import { pregnancyDatingFromLmp } from "@/lib/pregnancyDating";
 import { prescriptionTestOptions } from "@/lib/prescriptionTests";
+import { pregnancyInvestigationRulesForWeek, readPregnancyInvestigationSop } from "@/lib/pregnancyInvestigationSop";
 import { clinicalCareMode, menopauseTabAllowed } from "@/lib/clinicalCareMode";
 import { clinicianNavigationSearch, readClinicianNavigation, type PatientDetailTab, type ConsultationStep } from "@/lib/clinicianNavigation";
 import { ObstetricExamination } from "@/components/ObstetricExamination";
@@ -2062,6 +2064,9 @@ export default function ClinicianPortal() {
 
   const renderInvestigationsTab = () => {
    const pregnancyWeek = pregnancyContext?.weeks ?? 0;
+   const pregnancySopRules = showPregnancyContext && pregnancyWeek > 0
+     ? pregnancyInvestigationRulesForWeek(readPregnancyInvestigationSop(), pregnancyWeek)
+     : [];
 
    const investigationsByWeek: Record<string, { tests: { name: string; description: string }[]; weekRange: string }> = {
      'booking': {
@@ -2166,7 +2171,13 @@ export default function ClinicianPortal() {
    let sectionTitle = '';
 
    if (showPregnancyContext && pregnancyWeek > 0) {
-     if (pregnancyWeek <= 10) { currentTests = investigationsByWeek.booking.tests; sectionTitle = investigationsByWeek.booking.weekRange; }
+     if (pregnancySopRules.length > 0) {
+       currentTests = pregnancySopRules.flatMap((rule) => rule.tests.map((name) => ({
+         name,
+         description: rule.label,
+       })));
+       sectionTitle = pregnancySopRules.map((rule) => rule.label).join(" · ");
+     } else if (pregnancyWeek <= 10) { currentTests = investigationsByWeek.booking.tests; sectionTitle = investigationsByWeek.booking.weekRange; }
      else if (pregnancyWeek <= 14) { currentTests = investigationsByWeek.first_trimester.tests; sectionTitle = investigationsByWeek.first_trimester.weekRange; }
      else if (pregnancyWeek <= 20) { currentTests = investigationsByWeek.second_trimester_early.tests; sectionTitle = investigationsByWeek.second_trimester_early.weekRange; }
      else if (pregnancyWeek <= 28) { currentTests = investigationsByWeek.second_trimester_mid.tests; sectionTitle = investigationsByWeek.second_trimester_mid.weekRange; }
@@ -3899,6 +3910,14 @@ export default function ClinicianPortal() {
                             >
                                <Syringe className="w-4 h-4 mr-3" /> Vaccination Rules
                             </Button>
+                            <Button
+                               variant="ghost"
+                               className={`w-full justify-start font-medium ${activeSettingsTab === 'pregnancy-investigation-sop' ? 'bg-saivie-sage text-saivie-plum' : 'text-saivie-plum hover:text-saivie-plum'}`}
+                               onClick={() => setActiveSettingsTab('pregnancy-investigation-sop')}
+                               data-testid="button-pregnancy-investigation-sop-settings"
+                            >
+                               <Microscope className="w-4 h-4 mr-3" /> Pregnancy Investigation SOP
+                            </Button>
                             <Button variant="ghost" className={`w-full justify-start ${activeSettingsTab === 'reception-access' ? 'bg-saivie-sage text-saivie-plum' : 'text-saivie-plum'}`} onClick={() => setActiveSettingsTab('reception-access')} data-testid="button-reception-access-settings">
                                <Users className="w-4 h-4 mr-3" /> Receptionist permissions
                             </Button>
@@ -4394,6 +4413,7 @@ export default function ClinicianPortal() {
                           </div>
                       )}
                       {activeSettingsTab === 'vaccination-schedules' && <VaccinationScheduleSettings />}
+                      {activeSettingsTab === 'pregnancy-investigation-sop' && <PregnancyInvestigationSopSettings />}
                    </div>
                 </div>
              </div>
