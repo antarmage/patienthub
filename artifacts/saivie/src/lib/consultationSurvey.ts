@@ -1,4 +1,28 @@
 export const unsureVisitConcern = "I'm not sure - I'd like to discuss my symptoms";
+export function pregnancyTrimester(weeks: number | null): 1 | 2 | 3 | null {
+    if (weeks === null || !Number.isFinite(weeks) || weeks < 1) return null;
+    if (weeks < 14) return 1;
+    if (weeks < 28) return 2;
+    return 3;
+}
+
+export function pregnancySymptomOptions(weeks: number | null): string[] {
+    const first = [
+        "Vomiting",
+        "Nausea",
+        "Constipation",
+        "Pain abdomen",
+        "Spotting P/V",
+        "Bleeding P/V",
+        "Fatigue / weakness",
+    ];
+    const trimester = pregnancyTrimester(weeks);
+    if (trimester === null) return first;
+    if (trimester === 1) return first;
+    if (trimester === 2) return [...first, "Less fetal movement"];
+    return [...first, "Less fetal movement", "Abnormal discharge"];
+}
+
 export const patientConcernLabels: Record<string, string> = {
     [unsureVisitConcern]: "Not sure",
 };

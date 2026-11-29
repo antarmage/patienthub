@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { getOnboardingQuestions, getRelevantIntake, initialForm, isOnboardingStep, type IntakeForm, type OptionalHistory } from "@/lib/onboardingFlow";
 import { getPrintBrandStyles } from "@/lib/brand";
 import { estimatePregnancyDating } from "@/lib/pregnancyDating";
-import { concernOptions, patientConcernLabels, patientSurveyPrompt, surveyDirectionLabels, surveyDirectionsForConcerns, surveyQuestions } from "@/lib/consultationSurvey";
+import { concernOptions, patientConcernLabels, patientSurveyPrompt, pregnancySymptomOptions, pregnancyTrimester, surveyDirectionLabels, surveyDirectionsForConcerns, surveyQuestions } from "@/lib/consultationSurvey";
 import { conceptionMethods } from "@/lib/conceptionHistory";
 import { hpvProtection } from "@/lib/hpvProtection";
 import { HpvBadge } from "@/components/HpvBadge";
@@ -533,6 +533,8 @@ export default function PatientOnboarding() {
             dueDate: answers.pregnancies.dueDate,
         })
         : null;
+    const pregnancyWeeks = Number.parseInt(answers.pregnancies.weeksPregnant, 10);
+    const pregnancyTrimesterLabel = pregnancyTrimester(Number.isFinite(pregnancyWeeks) ? pregnancyWeeks : null);
     const datingNote = datingEstimate ? (
         <div className="mt-3 rounded-xl border border-saivie-border p-3 text-sm text-saivie-teal" data-testid="onboarding-dating-estimate">
             <p className="font-medium">Estimated LMP equivalent: {datingEstimate.estimatedLmp}</p>
@@ -561,7 +563,17 @@ export default function PatientOnboarding() {
         const patient = onboardingData?.patient;
         if (!patient) return;
         if (onboardingData.savedIntake && hydrated.current !== id) {
-            setForm(onboardingData.savedIntake);
+            const savedIntake = onboardingData.savedIntake as unknown as Partial<IntakeForm>;
+            setForm({
+                ...initialForm,
+                ...savedIntake,
+                pregnancySymptoms: Array.isArray(savedIntake.pregnancySymptoms)
+                    ? savedIntake.pregnancySymptoms
+                    : [],
+                pregnancySymptomDetails: typeof savedIntake.pregnancySymptomDetails === "string"
+                    ? savedIntake.pregnancySymptomDetails
+                    : "",
+            } as IntakeForm);
             setStep(onboardingData.pregnancyContext?.repeat ? "surveyDirections" : "review");
             hydrated.current = id || null;
             return;
@@ -595,6 +607,8 @@ export default function PatientOnboarding() {
             };
             const complaint = [
                 form.concerns.length ? `Visit concerns: ${form.concerns.join(", ")}` : "",
+                form.pregnancySymptoms.length ? `Pregnancy symptoms: ${form.pregnancySymptoms.join(", ")}` : "",
+                form.pregnancySymptomDetails.trim(),
                 form.chiefComplaint.trim(),
             ].filter(Boolean).join("\n");
             const response = await onboardingFetch(`/api/onboarding/${id}`, {
@@ -706,6 +720,18 @@ export default function PatientOnboarding() {
         conceptionDetails: <TextInput label="Any conception or treatment details to share? (optional)" value={form.pregnancies.conceptionDetails} onChange={(value) => updateGroup("pregnancies", "conceptionDetails", value)} />,
         weeksPregnant: <div><RulerSlider label="About how many weeks pregnant today?" value={form.pregnancies.weeksPregnant} onChange={(value) => updateGroup("pregnancies", "weeksPregnant", value)} min={1} max={42} unit="weeks" />{datingNote}</div>,
         dueDate: <div><TextInput label="What is your estimated due date, if known?" value={form.pregnancies.dueDate} onChange={(value) => updateGroup("pregnancies", "dueDate", value)} type="date" />{datingNote}</div>,
+        pregnancySymptoms: pregnancyTrimesterLabel ? <CheckGrid
+            label={`Which symptoms are you experiencing? · Trimester ${pregnancyTrimesterLabel}`}
+            options={pregnancySymptomOptions(pregnancyWeeks)}
+            value={form.pregnancySymptoms}
+            onChange={(value) => update("pregnancySymptoms", value)}
+        /> : null,
+        pregnancySymptomDetails: <TextArea
+            label="For vomiting or bleeding, add since when and frequency. Add any other symptom details."
+            value={form.pregnancySymptomDetails}
+            onChange={(value) => update("pregnancySymptomDetails", value)}
+            placeholder="Example: Vomiting for 2 days, 4 times a day"
+        />,
         totalPregnancies: <CountTile label="Total pregnancies" hint="Include your current pregnancy, if any" icon={Heart} tint="bg-saivie-surface-muted text-saivie-teal" value={form.pregnancies.total} onChange={(value) => setPregnancyCount("total", value)} />,
         extraPregnancy: optionalHistory("pregnancy", "Would you like to share details of your pregnancies?"),
         vaginal: <CountTile label="Vaginal deliveries" hint="How many, if any?" icon={Baby} tint="bg-saivie-blush text-saivie-plum" value={form.pregnancies.vaginal} onChange={(value) => setPregnancyCount("vaginal", value)} />,
@@ -831,6 +857,8 @@ export default function PatientOnboarding() {
             answers.pregnancies.conceptionDetails,
             answers.pregnancies.weeksPregnant && `${answers.pregnancies.weeksPregnant} weeks pregnant`,
             answers.pregnancies.dueDate && `Due date: ${answers.pregnancies.dueDate}`,
+            ...answers.pregnancySymptoms.map((symptom) => `Pregnancy symptom: ${symptom}`),
+            answers.pregnancySymptomDetails && `Symptom details: ${answers.pregnancySymptomDetails}`,
             datingEstimate ? `Estimated LMP equivalent: ${datingEstimate.estimatedLmp} (not patient-reported; care team to confirm)` : "",
             ...(["total", "vaginal", "cesarean", "miscarriages", "terminations", "premature"] as const).map((key) =>
                 answers.pregnancies[key] && `${key}: ${answers.pregnancies[key]}`),

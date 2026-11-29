@@ -29,6 +29,7 @@ import { SurgeryCareNetwork } from "@/components/SurgeryCareNetwork";
 import { hpvProtection, hpvSurveyAnswer } from "@/lib/hpvProtection";
 import { useHpvClinicStatuses } from "@/hooks/use-hpv-protection";
 import { consultationDirectionsByPath, consultationPaths, consultationSurveyForVisit, consultationHistory, consultationHistoryText, readConsultationHistory, effectiveConsultationSurvey, MAX_CONSULTATION_DIRECTIONS, surveyQuestions, toggleConsultationDirection, toggleConsultationPath, type ConsultationSurveyEdits } from "@/lib/consultationSurvey";
+import { pregnancySymptomOptions } from "@/lib/consultationSurvey";
 import { VitalsSparklineGrid } from "@/components/VitalsSparklineGrid";
 import { ConsultationVitalsTrends } from "@/components/ConsultationVitalsTrends";
 import { PatientSummaryDashboard } from "@/components/PatientSummaryDashboard";
@@ -494,6 +495,8 @@ export default function ClinicianPortal() {
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [soapTranscript, setSoapTranscript] = useState<{subjective: string; objective: string; assessment: string; plan: string; rawTranscript: string} | null>(null);
   const [soapSubjectiveDraft, setSoapSubjectiveDraft] = useState("");
+  const [pregnancySymptomSelections, setPregnancySymptomSelections] = useState<string[]>([]);
+  const [pregnancySymptomDetails, setPregnancySymptomDetails] = useState("");
   const [treatmentResponseDraft, setTreatmentResponseDraft] = useState('');
   const [objectiveEdits, setObjectiveEdits] = useState<{ key: string; value: string } | null>(null);
   const [obstetricEdits, setObstetricEdits] = useState<{ key: string; value: ObstetricExam } | null>(null);
@@ -1275,6 +1278,20 @@ export default function ClinicianPortal() {
     const todayStr = indiaToday();
     return [...appointments, ...(appointmentHistoryQuery.data || [])].find((a) => a.patientId === selectedPatient.id && a.date === todayStr && a.status !== 'cancelled' && a.status !== 'Cancelled') || null;
   }, [selectedPatient, appointments, appointmentHistoryQuery.data]);
+
+  useEffect(() => {
+    if (!showPregnancyContext) return;
+    const report = [
+      activeAppointment?.chiefComplaint,
+      selectedPatient?.appointmentChiefComplaint,
+      activeAppointment?.reason,
+    ].filter((value): value is string => typeof value === "string").join("\n");
+    const match = report.match(/Pregnancy symptoms:\s*([^\n]+)/i);
+    if (!match) return;
+    const known = pregnancySymptomOptions(pregnancyContext?.weeks ?? null);
+    const selected = known.filter((symptom) => match[1].split(",").some((value) => value.trim().toLowerCase() === symptom.toLowerCase()));
+    if (selected.length) setPregnancySymptomSelections((current) => [...new Set([...current, ...selected])]);
+  }, [activeAppointment?.chiefComplaint, activeAppointment?.reason, selectedPatient?.appointmentChiefComplaint, showPregnancyContext, pregnancyContext?.weeks]);
 
   const measurementAppointments = useMemo(() => {
     const history = appointmentHistoryQuery.data || [];
@@ -4832,6 +4849,43 @@ export default function ClinicianPortal() {
                                 })}
                               </div>
                             </div>
+                            {showPregnancyContext && (
+                              <div className="rounded-lg border border-saivie-border bg-saivie-surface-muted/40 p-3" data-testid="pregnancy-chief-complaint-options">
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="text-xs font-semibold text-saivie-plum">Pregnancy symptoms · tap to add</p>
+                                  {pregnancyContext && <span className="text-[10px] text-saivie-teal">Trimester {pregnancyContext.trimester.replace(/[^0-9]/g, '') || '—'}</span>}
+                                </div>
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                  {pregnancySymptomOptions(pregnancyContext?.weeks ?? null).map((symptom) => {
+                                    const selected = pregnancySymptomSelections.includes(symptom);
+                                    return (
+                                      <button key={symptom} type="button" aria-pressed={selected}
+                                        className={`rounded-full border px-2.5 py-1.5 text-[11px] font-medium ${selected ? 'border-saivie-teal bg-saivie-teal text-white' : 'border-saivie-border bg-saivie-ivory text-saivie-plum'}`}
+                                        onClick={() => setPregnancySymptomSelections((current) =>
+                                          selected ? current.filter((item) => item !== symptom) : [...current, symptom])}>
+                                        {selected && <Check className="mr-1 inline h-3 w-3" />}{symptom}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                {(pregnancySymptomSelections.includes('Vomiting') || pregnancySymptomSelections.includes('Bleeding P/V') || pregnancySymptomSelections.includes('Spotting P/V') || pregnancySymptomSelections.includes('Pain abdomen')) && (
+                                  <Input value={pregnancySymptomDetails} onChange={(event) => setPregnancySymptomDetails(event.target.value)}
+                                    placeholder="Since when and frequency, e.g. vomiting for 2 days, 4 times/day"
+                                    className="mt-2 h-9 text-xs" data-testid="input-pregnancy-symptom-details" />
+                                )}
+                                <Button type="button" variant="outline" size="sm" className="mt-2 h-8 text-[10px]"
+                                  disabled={!pregnancySymptomSelections.length}
+                                  onClick={() => {
+                                    const summary = [
+                                      `Pregnancy symptoms: ${pregnancySymptomSelections.join(', ')}`,
+                                      pregnancySymptomDetails.trim(),
+                                    ].filter(Boolean).join('\n');
+                                    setSoapSubjectiveDraft((current) => [current.trim(), summary].filter(Boolean).join('\n'));
+                                  }}>
+                                  <Plus className="mr-1 h-3 w-3" />Add to chief complaint
+                                </Button>
+                              </div>
+                            )}
                             {(activeAppointment?.chiefComplaint || selectedPatient.appointmentChiefComplaint || activeAppointment?.reason) && (
                               <div className="rounded-lg border border-saivie-border bg-saivie-surface-muted/50 p-3">
                                 <p className="flex items-center gap-1.5 text-xs font-semibold text-saivie-teal"><MessageSquare className="h-3.5 w-3.5" />Patient-reported concern</p>

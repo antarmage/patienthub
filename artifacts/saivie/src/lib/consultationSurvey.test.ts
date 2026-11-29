@@ -5,6 +5,7 @@ import {
     patientSurveyPrompt, readConsultationSurvey, surveyDirectionLabels, surveyDirectionsForConcerns, surveyQuestions,
     consultationHistory, consultationHistoryText, readConsultationHistory, effectiveConsultationSurvey,
     concernOptions, patientConcernLabels, unsureVisitConcern,
+    pregnancySymptomOptions, pregnancyTrimester,
 } from "./consultationSurvey.ts";
 
 it("offers short symptom options without changing legacy saved values or diagnosing menopause", () => {
@@ -19,6 +20,18 @@ it("offers short symptom options without changing legacy saved values or diagnos
     assert.ok(concernOptions.includes(unsureVisitConcern));
     assert.deepEqual(surveyDirectionsForConcerns([unsureVisitConcern]), consultationDirectionsByPath.Other);
     assert.deepEqual(surveyDirectionsForConcerns(["Menopause"]), consultationDirectionsByPath.Menopause);
+});
+
+it("offers trimester-specific pregnancy chief complaint symptoms", () => {
+    assert.equal(pregnancyTrimester(10), 1);
+    assert.equal(pregnancyTrimester(20), 2);
+    assert.equal(pregnancyTrimester(32), 3);
+    assert.deepEqual(pregnancySymptomOptions(10), [
+        "Vomiting", "Nausea", "Constipation", "Pain abdomen", "Spotting P/V", "Bleeding P/V", "Fatigue / weakness",
+    ]);
+    assert.ok(pregnancySymptomOptions(20).includes("Less fetal movement"));
+    assert.ok(pregnancySymptomOptions(32).includes("Less fetal movement"));
+    assert.ok(pregnancySymptomOptions(32).includes("Abnormal discharge"));
 });
 
 it("routes all former doctor directions into patient-friendly survey topics", () => {

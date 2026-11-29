@@ -12,6 +12,8 @@ export type IntakeForm = {
     cycle: { lastPeriod: string; regularity: string; lateBy: string; pregnancyTest: string; menarcheAge: string; cycleLength: string; flow: string; symptoms: string[]; details: string };
     gyn: { firstEncounterAge: string; partnerCount: string; lastPap: string; sexuallyActive: string; hpvVaccine: string; birthControl: string[]; concerns: string[]; details: string };
     pregnancies: { currentStatus: string; weeksPregnant: string; dueDate: string; conceptionMethod: string; conceptionDetails: string; total: string; vaginal: string; cesarean: string; miscarriages: string; terminations: string; premature: string; details: string };
+    pregnancySymptoms: string[];
+    pregnancySymptomDetails: string;
     lifestyle: { smoking: string; relationship: string; alcohol: string; exercise: string; mammogram: string; colonoscopy: string; other: string };
     health: { conditions: string[]; medicalDetails: string; surgeries: string; medications: string; allergies: string; familyHistory: string };
 };
@@ -23,6 +25,8 @@ export const initialForm: IntakeForm = {
     cycle: { lastPeriod: "", regularity: "", lateBy: "", pregnancyTest: "", menarcheAge: "", cycleLength: "", flow: "", symptoms: [], details: "" },
     gyn: { firstEncounterAge: "", partnerCount: "", lastPap: "", sexuallyActive: "", hpvVaccine: "", birthControl: [], concerns: [], details: "" },
     pregnancies: { currentStatus: "", weeksPregnant: "", dueDate: "", conceptionMethod: "", conceptionDetails: "", total: "", vaginal: "", cesarean: "", miscarriages: "", terminations: "", premature: "", details: "" },
+    pregnancySymptoms: [],
+    pregnancySymptomDetails: "",
     lifestyle: { smoking: "", relationship: "", alcohol: "", exercise: "", mammogram: "", colonoscopy: "", other: "" },
     health: { conditions: [], medicalDetails: "", surgeries: "", medications: "", allergies: "", familyHistory: "" },
 };
@@ -35,7 +39,7 @@ export function getOnboardingQuestions(form: IntakeForm, extra: OptionalHistory,
             about: ["name", "dob", "hpvVaccine"],
             concern: ["concerns", "chiefComplaint", "painLocation", "painDuration", "painSeverity", "painSymptoms"],
             cycle: ["lastPeriod", "lateBy", "regularity", "cycleLength", "flow", "cycleSymptoms", "menarcheAge", "cycleDetails", "pregnancyTest"],
-            pregnancy: ["currentStatus", "weeksPregnant", "dueDate", "conceptionMethod", "conceptionDetails", "totalPregnancies", "vaginal", "cesarean", "miscarriages", "terminations", "premature", "pregnancyDetails"],
+            pregnancy: ["currentStatus", "weeksPregnant", "dueDate", "conceptionMethod", "conceptionDetails", "pregnancySymptoms", "pregnancySymptomDetails", "totalPregnancies", "vaginal", "cesarean", "miscarriages", "terminations", "premature", "pregnancyDetails"],
             gyn: ["gynConcerns", "sexuallyActive", "birthControl", "lastPap", "firstEncounterAge", "partnerCount", "gynDetails"],
             health: ["conditions", "mammogram", "colonoscopy", "medicalDetails", "medications", "allergies", "surgeries", "familyHistory"],
             lifestyle: ["referredBy", "occupation", "smoking", "relationship", "alcohol", "exercise", "lifestyleOther"],
@@ -60,7 +64,7 @@ export function getOnboardingQuestions(form: IntakeForm, extra: OptionalHistory,
     if (pregnancy || has("Missed or late period")) add("cycle", "pregnancyTest");
     if (pregnancy) add("pregnancy", "currentStatus");
     if (pregnancy && form.pregnancies.currentStatus === "Yes") {
-        add("pregnancy", "weeksPregnant", "dueDate", "conceptionMethod");
+        add("pregnancy", "weeksPregnant", "dueDate", "conceptionMethod", "pregnancySymptoms", "pregnancySymptomDetails");
         if (form.pregnancies.conceptionMethod && form.pregnancies.conceptionMethod !== "Not known / not recorded") add("pregnancy", "conceptionDetails");
     }
     if (pregnancy || has("Fertility")) {
@@ -112,6 +116,7 @@ export function getRelevantIntake(form: IntakeForm, extra: OptionalHistory): Int
     const keepList = (id: string, value: string[]) => ids.has(id) ? value : [];
     return {
         ...form,
+        pregnancySymptoms: keepList("pregnancySymptoms", form.pregnancySymptoms),
         consultation: relevantConsultation(form),
         referredBy: keep("referredBy", form.referredBy), occupation: keep("occupation", form.occupation),
         pain: {
@@ -139,6 +144,7 @@ export function getRelevantIntake(form: IntakeForm, extra: OptionalHistory): Int
             miscarriages: keep("miscarriages", form.pregnancies.miscarriages), terminations: keep("terminations", form.pregnancies.terminations),
             premature: keep("premature", form.pregnancies.premature), details: keep("pregnancyDetails", form.pregnancies.details),
         },
+        pregnancySymptomDetails: keep("pregnancySymptomDetails", form.pregnancySymptomDetails),
         lifestyle: {
             smoking: keep("smoking", form.lifestyle.smoking), relationship: keep("relationship", form.lifestyle.relationship),
             alcohol: keep("alcohol", form.lifestyle.alcohol), exercise: keep("exercise", form.lifestyle.exercise),
