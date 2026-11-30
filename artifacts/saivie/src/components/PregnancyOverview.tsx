@@ -1,11 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { PregnancyEpisodeEditor } from "@/components/PregnancyEpisodeEditor";
 import { MeasurementTrend } from "@/components/MeasurementTrend";
 import { presentPatientRisk } from "@/lib/riskPresentation";
 import { usePregnancyFollowUps } from "@/hooks/use-pregnancy-follow-ups";
-import { DeliveryRecords } from "@/components/DeliveryRecords";
 import { pregnancyFollowUpLabel } from "@/lib/pregnancyFollowUps";
 import {
   bpReference,
@@ -27,7 +25,6 @@ import { historyRecord, historyText } from "@/lib/receptionPatientHistory";
 import { appointmentLabel, visitTrail } from "@/lib/visitTrail";
 import { summaryTrends, type SummaryLab } from "@/lib/patientSummary";
 import type {
-  PregnancyEpisode,
   PregnancyEpisodeDetails,
 } from "../../../../lib/db/src/pregnancy-episodes";
 
@@ -140,11 +137,9 @@ export function PregnancyOverview({
   onVitals?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [editor, setEditor] = useState<{ episode?: PregnancyEpisode; reviewAssignments?: boolean } | null>(
-    null,
-  );
   const [showAllTrail, setShowAllTrail] = useState(false);
   const [showOverallMeasurements, setShowOverallMeasurements] = useState(false);
+  const [assignmentResult, setAssignmentResult] = useState("");
   const queryClient = useQueryClient();
   const detectionAttempted = useRef(false);
   const detection = useMutation({
@@ -177,6 +172,27 @@ export function PregnancyOverview({
         ["/api/patients", patient.id, "pregnancy-episodes"],
         result.episodes,
       ),
+  });
+  const assignToReception = useMutation({
+    mutationFn: async (task: string) =>
+      receptionRequest("/api/follow-up-calls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          patientId: patient.id,
+          patientName: historyText(patient.name) || `Patient ${patient.id}`,
+          phone: historyText(patient.phone) || null,
+          patientType: "Pregnancy",
+          consultationDate: indiaToday(),
+          plannedDate: indiaToday(),
+          status: "pending",
+          triggerType: "manual",
+          triggerReason: `Pregnancy summary preparation: ${task}`,
+          notes: "Assigned by doctor. Complete the patient/reception details before the visit.",
+          createdBy: "Doctor",
+        }),
+      }),
+    onSuccess: () => setAssignmentResult("Assigned to reception."),
   });
   const measurementLogs = useQuery({
     queryKey: ["pregnancy-overall-measurement-logs", patient.id],
@@ -370,45 +386,39 @@ export function PregnancyOverview({
   if (baseline.age === null)
     missing.push({
       label: "Patient date of birth / age",
-      action: onProfile,
-      button: "Add details",
+      action: canEdit ? () => assignToReception.mutate("Patient date of birth / age") : undefined,
+      button: "Assign to reception",
     });
   if (!baseline.bloodGroup || !baseline.allergies)
     missing.push({
       label: "Blood group / allergies",
-      action: onProfile,
-      button: "Add details",
+      action: canEdit ? () => assignToReception.mutate("Blood group / allergies") : undefined,
+      button: "Assign to reception",
     });
   if (!baseline.medicalRecorded)
     missing.push({
       label: "Medical history (including an explicit none, if assessed)",
-      action: onProfile || onConsultation,
-      button: "Review history",
+      action: canEdit ? () => assignToReception.mutate("Medical history") : undefined,
+      button: "Assign to reception",
     });
   if (!selected)
     missing.push({
       label: "Establish a saved pregnancy episode",
-      action: canEdit && recordsReady ? () => setEditor({}) : undefined,
-      button: "Add pregnancy",
+      action: canEdit ? () => assignToReception.mutate("Establish pregnancy episode") : undefined,
+      button: "Assign to reception",
     });
   if (selected && !gestation && current)
     missing.push({
       label: "Pregnancy dating: confirmed LMP or clinically established EDD",
-      action:
-        canEdit && recordsReady
-          ? () => setEditor({ episode: selected })
-          : undefined,
-      button: "Review dating",
+      action: canEdit ? () => assignToReception.mutate("Pregnancy dating / LMP / EDD") : undefined,
+      button: "Assign to reception",
     });
   if (selected && !context.appointments.length && !context.visits.length)
     missing.push({
       label:
         "Associate this pregnancy with its appointments / consultation records",
-      action:
-        canEdit && recordsReady
-          ? () => setEditor({ episode: selected })
-          : undefined,
-      button: "Assign records",
+      action: canEdit ? () => assignToReception.mutate("Associate pregnancy with appointments and consultation records") : undefined,
+      button: "Assign to reception",
     });
   if (
     current &&
@@ -416,8 +426,8 @@ export function PregnancyOverview({
   )
     missing.push({
       label: "Today's vitals (BP, pulse, weight, SpO2)",
-      action: onVitals || onConsultation,
-      button: onVitals ? "Record vitals" : "Open consultation",
+      action: canEdit ? () => assignToReception.mutate("Today's vitals: BP, pulse, weight, SpO2") : undefined,
+      button: "Assign to reception",
     });
   for (const episode of episodes.filter(
     (episode) =>
@@ -426,17 +436,16 @@ export function PregnancyOverview({
   )) {
     missing.push({
       label: `Pregnancy ${episode.details.number}: outcome / end date not recorded`,
-      action:
-        canEdit && recordsReady ? () => setEditor({ episode }) : undefined,
-      button: "Record outcome",
+      action: canEdit ? () => assignToReception.mutate(`Pregnancy ${episode.details.number}: outcome / end date`) : undefined,
+      button: "Assign to reception",
     });
   }
   const reportedTotal = Number(pregnancy.total);
   if (Number.isInteger(reportedTotal) && reportedTotal > episodes.length)
     missing.push({
       label: `Patient reported ${reportedTotal} pregnancies; ${episodes.length} episode records saved. Confirm the earlier history.`,
-      action: canEdit && recordsReady ? () => setEditor({}) : undefined,
-      button: "Add pregnancy",
+      action: canEdit ? () => assignToReception.mutate("Confirm earlier obstetric / pregnancy history") : undefined,
+      button: "Assign to reception",
     });
   const points = visitTrail(context.visits, context.appointments).map(
     (record) => ({
@@ -502,6 +511,16 @@ export function PregnancyOverview({
           {detection.data.message}
         </p>
       )}
+      {assignmentResult && (
+        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          {assignmentResult}
+        </p>
+      )}
+      {assignToReception.isError && (
+        <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          Could not assign the task to reception: {assignToReception.error.message}
+        </p>
+      )}
       {current && (
         <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#5534d8] via-[#6258ea] to-[#7367b8] px-5 py-5 text-white shadow-sm sm:px-7 sm:py-6">
           <div className="absolute -right-16 -top-20 h-52 w-52 rounded-full border border-white/10" />
@@ -550,8 +569,8 @@ export function PregnancyOverview({
                   <p className="text-sm font-semibold text-saivie-plum">{item.label}</p>
                 </div>
                 {item.action && (
-                  <Button variant="ghost" size="sm" onClick={item.action} className="shrink-0 text-saivie-teal">
-                    {item.button || "Review"} →
+                  <Button variant="ghost" size="sm" onClick={item.action} disabled={assignToReception.isPending} className="shrink-0 text-saivie-teal">
+                    {assignToReception.isPending ? "Assigning…" : `${item.button || "Review"} →`}
                   </Button>
                 )}
               </div>
@@ -637,9 +656,9 @@ export function PregnancyOverview({
               className="mt-2"
               variant="outline"
               disabled={!recordsReady || detection.isPending}
-              onClick={() => setEditor({ episode: selected, reviewAssignments: true })}
+              onClick={() => assignToReception.mutate(`Review and assign ${unassignedCount} pregnancy records`)}
             >
-              Review record assignments
+              Assign record review to reception
             </Button>
           )}
         </div>
@@ -671,20 +690,11 @@ export function PregnancyOverview({
             </span>
           </button>
         ))}
-        {canEdit && (
-          <Button
-            variant="outline"
-            disabled={!recordsReady}
-            onClick={() => setEditor({})}
-          >
-            + Add pregnancy
-          </Button>
-        )}
       </div>
       {!canEdit && (
         <p className="text-xs text-muted-foreground">
-          Pregnancy episodes are clinician-authored and read-only here. Ask the
-          doctor to confirm missing episode details.
+          Pregnancy episodes are read-only here. Patient intake and reception
+          tasks provide the source details for clinician review.
         </p>
       )}
       {!canEdit && !selected && (
@@ -799,15 +809,6 @@ export function PregnancyOverview({
                 </p>
               )}
             </div>
-            {canEdit && (
-              <Button
-                variant="outline"
-                disabled={!recordsReady}
-                onClick={() => setEditor({ episode: selected })}
-              >
-                Edit pregnancy {selected.details.number}
-              </Button>
-            )}
           </div>
           {gestation && (
             <div className="mt-4">
@@ -1044,24 +1045,6 @@ export function PregnancyOverview({
           </p>
         )}
       </section>
-      {canEdit && <DeliveryRecords key={`delivery-${patient.id}`} patientId={patient.id} />}
-      {editor && (
-        <PregnancyEpisodeEditor
-          patient={patient}
-          episodes={episodes}
-          episode={editor.episode}
-          reviewAssignments={editor.reviewAssignments}
-          appointments={appointments}
-          visits={visits}
-          labs={labs}
-          onClose={() => setEditor(null)}
-          onSaved={(id) => {
-            setEditor(null);
-            setSelectedId(id);
-            setShowAllTrail(false);
-          }}
-        />
-      )}
     </div>
   );
 }
