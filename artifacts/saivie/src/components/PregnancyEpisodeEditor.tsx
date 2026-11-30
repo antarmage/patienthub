@@ -44,6 +44,7 @@ export function PregnancyEpisodeEditor({
   appointments,
   visits,
   labs,
+  reviewAssignments = false,
   onClose,
   onSaved,
 }: {
@@ -53,6 +54,7 @@ export function PregnancyEpisodeEditor({
   appointments: Record<string, unknown>[];
   visits: Record<string, unknown>[];
   labs: Record<string, unknown>[];
+  reviewAssignments?: boolean;
   onClose: () => void;
   onSaved: (id: number) => void;
 }) {
@@ -136,12 +138,16 @@ export function PregnancyEpisodeEditor({
         <DialogContent className="flex max-h-[90dvh] max-w-3xl flex-col">
           <DialogHeader>
             <DialogTitle>
-              {episode ? "Edit pregnancy episode" : "Add pregnancy episode"}
+              {reviewAssignments
+                ? "Review pregnancy record assignments"
+                : episode
+                  ? "Edit pregnancy episode"
+                  : "Add pregnancy episode"}
             </DialogTitle>
             <DialogDescription>
-              Confirm details with the patient/clinical record. Select records
-              explicitly; dates and pregnancy count do not assign them
-              automatically. Patient profile LMP is not changed.
+              {reviewAssignments
+                ? "Choose the appointments, clinical notes or lab results that belong to this pregnancy."
+                : "Confirm details with the patient/clinical record. Select records explicitly; dates and pregnancy count do not assign them automatically."}
             </DialogDescription>
           </DialogHeader>
           <form
@@ -151,7 +157,7 @@ export function PregnancyEpisodeEditor({
               save.mutate();
             }}
           >
-            <fieldset
+            {!reviewAssignments && <fieldset
               disabled={save.isPending}
               className="grid gap-4 sm:grid-cols-2"
             >
@@ -325,7 +331,7 @@ export function PregnancyEpisodeEditor({
                   onChange={(event) => update("notes", event.target.value)}
                 />
               </label>
-            </fieldset>
+            </fieldset>}
             <fieldset disabled={save.isPending} className="space-y-2">
               <legend className="text-sm font-semibold">
                 Records belonging to this pregnancy

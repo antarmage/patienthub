@@ -140,7 +140,7 @@ export function PregnancyOverview({
   onVitals?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [editor, setEditor] = useState<{ episode?: PregnancyEpisode } | null>(
+  const [editor, setEditor] = useState<{ episode?: PregnancyEpisode; reviewAssignments?: boolean } | null>(
     null,
   );
   const [showAllTrail, setShowAllTrail] = useState(false);
@@ -637,7 +637,7 @@ export function PregnancyOverview({
               className="mt-2"
               variant="outline"
               disabled={!recordsReady || detection.isPending}
-              onClick={() => setEditor({ episode: selected })}
+              onClick={() => setEditor({ episode: selected, reviewAssignments: true })}
             >
               Review record assignments
             </Button>
@@ -1050,6 +1050,7 @@ export function PregnancyOverview({
           patient={patient}
           episodes={episodes}
           episode={editor.episode}
+          reviewAssignments={editor.reviewAssignments}
           appointments={appointments}
           visits={visits}
           labs={labs}
