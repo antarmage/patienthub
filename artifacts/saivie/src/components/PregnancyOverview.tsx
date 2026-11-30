@@ -264,25 +264,6 @@ export function PregnancyOverview({
   const context = selected
     ? episodeRecords(selected, appointments, visits, labs)
     : { appointments: [], visits: [], labs: [] };
-  const assignedContexts = episodes.map((episode) =>
-    episodeRecords(episode, appointments, visits, labs),
-  );
-  const unassignedAppointments = appointments.filter(
-    (appointment) =>
-      !assignedContexts.some((context) =>
-        context.appointments.includes(appointment),
-      ),
-  );
-  const unassignedVisits = visits.filter(
-    (visit) =>
-      !visit.appointmentId &&
-      !assignedContexts.some((context) => context.visits.includes(visit)),
-  );
-  const unassignedLabs = labs.filter(
-    (lab) => !assignedContexts.some((context) => context.labs.includes(lab)),
-  );
-  const unassignedCount =
-    unassignedAppointments.length + unassignedVisits.length + unassignedLabs.length;
   const gestation = selected
     ? pregnancyGestation(selected.details, today)
     : null;
@@ -618,49 +599,6 @@ export function PregnancyOverview({
               </dl>
             </section>
           </aside>
-        </div>
-      )}
-      {!!episodes.length && unassignedCount > 0 && (
-        <div className={card}>
-          <p className="text-sm font-semibold">
-            {unassignedCount} {unassignedCount === 1 ? "record" : "records"}{" "}
-            awaiting episode review
-          </p>
-          <p className="mt-1 text-xs">
-            Unassigned or ambiguous appointments, standalone notes and lab
-            results remain in All patient dates / Overall patient history. They
-            are not attributed to a pregnancy automatically.
-          </p>
-          <ul className="mt-3 divide-y divide-saivie-border rounded-lg border border-saivie-border bg-saivie-ivory">
-            {unassignedAppointments.map((appointment) => (
-              <li key={`appointment-${String(appointment.id)}`} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
-                <span><strong>Appointment</strong> · {String(appointment.date)} · {historyText(appointment.type) || "Pregnancy consultation"}</span>
-                <span className="shrink-0 text-muted-foreground">ID {String(appointment.id)}</span>
-              </li>
-            ))}
-            {unassignedVisits.map((visit) => (
-              <li key={`visit-${String(visit.id)}`} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
-                <span><strong>Standalone clinical note</strong> · {String(visit.date)} · {historyText(visit.visitType) || "Saved note"}</span>
-                <span className="shrink-0 text-muted-foreground">ID {String(visit.id)}</span>
-              </li>
-            ))}
-            {unassignedLabs.map((lab) => (
-              <li key={`lab-${String(lab.id)}`} className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
-                <span><strong>Lab result</strong> · {String(lab.date)} · {historyText(lab.testName) || "Unspecified test"}</span>
-                <span className="shrink-0 text-muted-foreground">ID {String(lab.id)}</span>
-              </li>
-            ))}
-          </ul>
-          {canEdit && selected && (
-            <Button
-              className="mt-2"
-              variant="outline"
-              disabled={!recordsReady || detection.isPending}
-              onClick={() => assignToReception.mutate(`Review and assign ${unassignedCount} pregnancy records`)}
-            >
-              Assign record review to reception
-            </Button>
-          )}
         </div>
       )}
       <div
