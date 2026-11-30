@@ -51,7 +51,7 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
         {source.failed ? `${source.label} unavailable; summary may be incomplete.` : `Loading ${source.label}...`}
         {source.failed && <Button variant="link" onClick={source.retry}>Retry {source.label}</Button>}</p>)}
       <PregnancyOverview key={pregnancyData.patient.id} patient={pregnancyData.patient} appointments={pregnancyData.appointments} visits={pregnancyData.visits} labs={pregnancyData.labs} documents={pregnancyData.documents}
-        canEdit recordsReady={pregnancyData.ready} onProfile={onProfile} onConsultation={onConsultation} onVitals={onVitals} />
+        canEdit recordsReady={pregnancyData.ready} onConsultation={onConsultation} onVitals={onVitals} onViewHistory={onRecord} />
     </div>
   </div>;
   return <div className="relative z-0 min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5" data-testid="patient-summary-dashboard">

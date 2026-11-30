@@ -11,24 +11,45 @@ import {
   pregnancyHemoglobinReference,
 } from "@/lib/pregnancyGraphReferences";
 import { PatientVisitTimeline } from "@/components/PatientVisitTimeline";
-import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
-import { receptionRequest } from "@/lib/authenticatedFetch";
 import {
   episodeRecords,
   indiaToday,
   pregnancyBaseline,
   pregnancyGestation,
-  readPregnancyEpisodes,
-  readMeasurementLogs,
 } from "@/lib/pregnancyOverview";
+import {
+  assignPregnancyPreparationTask,
+  detectPregnancyEpisodes,
+  fetchPregnancyEpisodes,
+  fetchPregnancyMeasurementLogs,
+} from "@/services/pregnancyOverviewApi";
 import { historyRecord, historyText } from "@/lib/receptionPatientHistory";
 import { appointmentLabel, visitTrail } from "@/lib/visitTrail";
 import { summaryTrends, type SummaryLab } from "@/lib/patientSummary";
+import { PregnancyPreVisit } from "@/components/pregnancy-overview/PregnancyPreVisit";
+import { NoRecordMatching } from "@/components/pregnancy-overview/NoRecordMatching";
+import {
+  PregnancyEpisodeSelector,
+  PregnancyCheckIn,
+  PregnancyDateTrail,
+} from "@/components/pregnancy-overview/PregnancySections";
 import type {
   PregnancyEpisodeDetails,
 } from "../../../../lib/db/src/pregnancy-episodes";
 
 const dateLabel = (value: string | null) => value || "Not recorded";
+const clinicalDateLabel = (value: string) => {
+  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value)
+    ? new Date(`${value}T00:00:00`)
+    : null;
+  return parsed && !Number.isNaN(parsed.getTime())
+    ? parsed.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : value || "Not recorded";
+};
 const card =
   "min-w-0 rounded-2xl border border-saivie-border bg-white p-4 sm:p-5";
 function MeasurementGraphs({
@@ -124,6 +145,7 @@ export function PregnancyOverview({
   onProfile,
   onConsultation,
   onVitals,
+  onViewHistory,
 }: {
   patient: Record<string, unknown> & { id: number };
   appointments: Record<string, unknown>[];
@@ -135,6 +157,7 @@ export function PregnancyOverview({
   onProfile?: () => void;
   onConsultation?: () => void;
   onVitals?: () => void;
+  onViewHistory?: () => void;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showAllTrail, setShowAllTrail] = useState(false);
@@ -143,30 +166,7 @@ export function PregnancyOverview({
   const queryClient = useQueryClient();
   const detectionAttempted = useRef(false);
   const detection = useMutation({
-    mutationFn: async () => {
-      const response = historyRecord(
-        await receptionRequest(
-          `/api/patients/${patient.id}/pregnancy-episodes/auto-detect`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: "{}",
-          },
-        ),
-      );
-      if (
-        !Number.isInteger(response.created) ||
-        !Number.isInteger(response.linked) ||
-        typeof response.message !== "string"
-      )
-        throw new Error(
-          "The pregnancy API did not confirm automatic detection.",
-        );
-      return {
-        episodes: readPregnancyEpisodes(response.episodes, patient.id),
-        message: response.message,
-      };
-    },
+    mutationFn: async () => detectPregnancyEpisodes(patient.id),
     onSuccess: (result) =>
       queryClient.setQueryData(
         ["/api/patients", patient.id, "pregnancy-episodes"],
@@ -175,49 +175,27 @@ export function PregnancyOverview({
   });
   const assignToReception = useMutation({
     mutationFn: async (task: string) =>
-      receptionRequest("/api/follow-up-calls", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          patientId: patient.id,
-          patientName: historyText(patient.name) || `Patient ${patient.id}`,
-          phone: historyText(patient.phone) || null,
-          patientType: "Pregnancy",
-          consultationDate: indiaToday(),
-          plannedDate: indiaToday(),
-          status: "pending",
-          triggerType: "manual",
-          triggerReason: `Pregnancy summary preparation: ${task}`,
-          notes: "Assigned by doctor. Complete the patient/reception details before the visit.",
-          createdBy: "Doctor",
-        }),
+      assignPregnancyPreparationTask({
+        patientId: patient.id,
+        patientName: patient.name,
+        phone: patient.phone,
+        task,
+        today: indiaToday(),
       }),
     onSuccess: () => setAssignmentResult("Assigned to reception."),
   });
   const measurementLogs = useQuery({
     queryKey: ["pregnancy-overall-measurement-logs", patient.id],
     enabled: showOverallMeasurements,
-    queryFn: async ({ signal }) => {
-      const [bp, weight] = await Promise.all([
-        receptionRequest(`/api/patients/${patient.id}/bp-logs`, { signal }),
-        receptionRequest(`/api/patients/${patient.id}/weight-logs`, { signal }),
-      ]);
-      return readMeasurementLogs({ bp, weight }, patient.id);
-    },
+    queryFn: async ({ signal }) =>
+      fetchPregnancyMeasurementLogs(patient.id, signal),
     retry: false,
     gcTime: 0,
     refetchInterval: 30_000,
   });
   const query = useQuery({
     queryKey: ["/api/patients", patient.id, "pregnancy-episodes"],
-    queryFn: async ({ signal }) =>
-      readPregnancyEpisodes(
-        await receptionRequest(
-          `/api/patients/${patient.id}/pregnancy-episodes`,
-          { signal },
-        ),
-        patient.id,
-      ),
+    queryFn: async ({ signal }) => fetchPregnancyEpisodes(patient.id, signal),
     retry: false,
     gcTime: 0,
     refetchInterval: 30_000,
@@ -290,6 +268,10 @@ export function PregnancyOverview({
       ? `Gravida ${historyText(pregnancy.total)}${obstetricParity ? ` · Parity ${obstetricParity}` : pregnancyParity ? ` · ${pregnancyParity}` : ""}`
       : "Not recorded";
   const relationship = historyText(lifestyle.relationship);
+  const cycleLength =
+    historyText(
+      patient.cycleLength || historyRecord(historyOnboarding.cycle).cycleLength,
+    ) || "Not recorded";
   const marriedSince = historyText(obstetric.marriedSince)
     || historyText(lifestyle.marriedSince)
     || historyText(history.marriedSince)
@@ -320,8 +302,10 @@ export function PregnancyOverview({
     .filter((visit) => visit.date === today)
     .sort((a, b) => Number(b.id) - Number(a.id));
   const checkInVisit = todayVisits[0];
-  const chiefComplaint = historyText(todayAppointments[0]?.chiefComplaint)
+  const appointmentComplaint = historyText(todayAppointments[0]?.chiefComplaint)
     || historyText(todayAppointments[0]?.reason)
+    || "";
+  const chiefComplaint = appointmentComplaint
     || historyText(checkInVisit?.chiefComplaint)
     || historyText(checkInVisit?.subjective)
     || historyText(historyOnboarding.chiefComplaint)
@@ -363,6 +347,7 @@ export function PregnancyOverview({
         String(appointment.date) <= today,
     )
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+  const preVisitAppointment = todayAppointments[0] || upcoming[0];
   const missing: { label: string; action?: () => void; button?: string }[] = [];
   if (baseline.age === null)
     missing.push({
@@ -471,6 +456,115 @@ export function PregnancyOverview({
   );
   const readiness = Math.max(20, 100 - missing.length * 12);
   const priorityItems = missing.slice(0, 4);
+  const patientLmp = typeof patient.lmp === "string" ? patient.lmp : "";
+  const episodeLmp = selected?.details.lmp || "";
+  const preVisitLmp = episodeLmp || patientLmp;
+  const medications =
+    historyText(history.drug) || historyText(health.medications) || "";
+  const checkInItems = [
+    typeof patient.dob === "string" && patient.dob.trim()
+      ? ""
+      : "Date of birth",
+    baseline.bloodGroup ? "" : "Blood group",
+    baseline.allergies ? "" : "Allergies",
+    medications ? "" : "Current medicines",
+  ].filter(Boolean);
+  const intakeFields = [
+    {
+      label: "Gravida / parity",
+      value: gravidaParity,
+      description: historyText(pregnancy.total)
+        ? `${historyText(pregnancy.total)} pregnancies reported`
+        : "Confirm prior pregnancies and outcomes",
+    },
+    {
+      label: "Married since",
+      value: marriedSince,
+      description: relationship
+        ? `Relationship status recorded as ${relationship}`
+        : "Confirm only when clinically relevant",
+    },
+    {
+      label: "Method of contraception",
+      value: contraception,
+      description: "Before this pregnancy",
+    },
+    {
+      label: "Conception method",
+      value: selected?.details.conceptionMethod || "Not recorded",
+      description: "Confirm if clinically relevant",
+    },
+    {
+      label: "Chief complaint",
+      value: chiefComplaint,
+      description: appointmentComplaint
+        ? "From appointment reason · confirm in the patient's own words"
+        : chiefComplaint === "Not recorded"
+          ? "Confirm the concern in the patient's own words"
+          : "From saved intake or consultation · confirm with the patient",
+    },
+    {
+      label: "Past medical history",
+      value: medicalHistory,
+      description: "Include an explicit “none” if assessed",
+    },
+    {
+      label: "Past surgical history",
+      value: surgicalHistory,
+      description: "Include obstetric and abdominal surgery",
+    },
+  ];
+  const knownFields = [
+    {
+      label: "Pregnancy status",
+      value: selected ? "Episode saved for review" : "Pregnancy care context",
+    },
+    {
+      label: "LMP",
+      value: clinicalDateLabel(preVisitLmp),
+      description: episodeLmp
+        ? "Saved episode · verify at consultation"
+        : patientLmp
+          ? "Patient-entered · not yet validated"
+          : undefined,
+    },
+    {
+      label: "Phone",
+      value: historyText(patient.phone) || "Not recorded",
+    },
+    {
+      label: "Linked visits",
+      value: context.visits.length
+        ? `${context.visits.length} saved ${context.visits.length === 1 ? "visit" : "visits"}`
+        : context.appointments.length
+          ? `${context.appointments.length} ${context.appointments.length === 1 ? "appointment" : "appointments"} · no visit note`
+          : "None",
+    },
+  ];
+  const confirmFields = [
+    {
+      label: "Age / date of birth",
+      value: baseline.age === null ? "Not recorded" : `${baseline.age} years`,
+    },
+    {
+      label: "Parity / prior outcome",
+      value: obstetricParity || pregnancyParity || "Not recorded",
+    },
+    {
+      label: "Blood group / Rh",
+      value: baseline.bloodGroup || "Not recorded",
+    },
+    {
+      label: "Allergies & medicines",
+      value: [
+        baseline.allergies || "Allergies not recorded",
+        medications || "Medicines not recorded",
+      ].join(" · "),
+    },
+  ];
+  const datingExplanation = gestation
+    ? "Confirm the dating basis, cycle regularity and any prior scan before relying on this estimate."
+    : "LMP alone may not establish gestational age. Confirm date certainty, cycle regularity, contraception and any prior scan before dating.";
   return (
     <div className="space-y-4" data-testid="pregnancy-overview">
       {detection.isPending && (
@@ -502,133 +596,71 @@ export function PregnancyOverview({
           Could not assign the task to reception: {assignToReception.error.message}
         </p>
       )}
-      {current && (
-        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#5534d8] via-[#6258ea] to-[#7367b8] px-5 py-5 text-white shadow-sm sm:px-7 sm:py-6">
-          <div className="absolute -right-16 -top-20 h-52 w-52 rounded-full border border-white/10" />
-          <div className="absolute -bottom-24 right-28 h-44 w-44 rounded-full border border-white/10" />
-          <div className="relative flex flex-wrap items-center justify-between gap-5">
-            <div className="max-w-3xl">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/75">
-                Pre-visit briefing · {today}
-              </p>
-              <h2 className="mt-2 font-serif text-2xl font-semibold sm:text-3xl">
-                Get clear before {historyText(patient.name) || "the patient"} arrives
-              </h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/85">
-                Resolve the missing pregnancy, obstetric and safety details before the consultation. Confirmed clinical facts remain clearly separated from items still to validate.
-              </p>
-            </div>
-            <div className="flex min-w-[180px] items-center gap-4 rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full border-[7px] border-white/20 text-sm font-bold">
-                {readiness}%
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/70">Visit readiness</p>
-                <p className="mt-1 text-sm font-semibold">{missing.length ? "Needs preparation" : "Ready for review"}</p>
-                <p className="mt-1 text-[10px] text-white/70">{missing.length} details remain</p>
-              </div>
-            </div>
-          </div>
-        </section>
+      {(current || !selected) && (
+        <PregnancyPreVisit
+          patientName={historyText(patient.name)}
+          today={today}
+          arrivalLabel={
+            preVisitAppointment?.date === today && preVisitAppointment.time
+              ? `Appointment · ${String(preVisitAppointment.time)}`
+              : undefined
+          }
+          missingCount={missing.length}
+          readiness={readiness}
+          pending={assignToReception.isPending}
+          canAssign={canEdit}
+          dating={{
+            hasEpisode: !!selected,
+            lmp: preVisitLmp,
+            cycleLength,
+            lmpSource: episodeLmp
+              ? "Saved episode · confirm at consultation"
+              : patientLmp
+                ? "Patient-entered · not yet validated"
+                : "No recorded date",
+            pog: gestation
+              ? `${gestation.weeks}w ${gestation.days}d · trimester ${gestation.trimester}`
+              : "Not calculated",
+            edd: gestation?.dueDate || "Not recorded",
+            explanation: datingExplanation,
+          }}
+          intakeFields={intakeFields}
+          knownFields={knownFields}
+          confirmFields={confirmFields}
+          checkInItems={checkInItems}
+          priorityItems={priorityItems}
+          visitContext={{
+            appointmentDate: preVisitAppointment
+              ? String(preVisitAppointment.date || "")
+              : "",
+            appointmentTime: preVisitAppointment
+              ? String(preVisitAppointment.time || "")
+              : "",
+            visitType: historyText(
+              preVisitAppointment?.type || preVisitAppointment?.visitType || preVisitAppointment?.reason,
+            ) || "Not recorded",
+            lastVisit: last?.date ? String(last.date) : "None on record",
+          }}
+          onAssignTask={(task) => assignToReception.mutate(task)}
+          onAssign={(item) => item.action?.()}
+          onSendCheckIn={() =>
+            assignToReception.mutate(
+              `Collect pre-visit details: ${checkInItems.join(", ")}`,
+            )
+          }
+          onConsultation={onConsultation}
+          onViewHistory={onViewHistory}
+          onOpenIntake={onProfile}
+        />
       )}
-      {current && (
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,.65fr)]">
-          <section className={`${card} overflow-hidden !p-0`}>
-            <div className="flex items-center justify-between border-b border-saivie-border px-5 py-4">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-saivie-teal">Priority for today</p>
-                <h3 className="mt-1 text-base font-semibold">Prepare these before the visit</h3>
-              </div>
-              <span className="text-xs text-muted-foreground">{priorityItems.length} of {missing.length || 0} ready</span>
-            </div>
-            {priorityItems.length ? priorityItems.map((item, index) => (
-              <div key={item.label} className="flex items-center gap-4 border-b border-saivie-border px-5 py-4 last:border-b-0">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-saivie-sage text-xs font-bold text-saivie-teal">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-saivie-plum">{item.label}</p>
-                </div>
-                {item.action && (
-                  <Button variant="ghost" size="sm" onClick={item.action} disabled={assignToReception.isPending} className="shrink-0 text-saivie-teal">
-                    {assignToReception.isPending ? "Assigning…" : `${item.button || "Review"} →`}
-                  </Button>
-                )}
-              </div>
-            )) : (
-              <p className="px-5 py-6 text-sm text-saivie-plum">No priority gaps remain in the recorded baseline.</p>
-            )}
-          </section>
-          <aside className="space-y-4">
-            <section className={`${card} border-[#ddd7ff]`}>
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eceaff] text-[#6258ea]">✦</div>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6258ea]">Clinical copilot</p>
-                  <h3 className="text-sm font-semibold">Pre-visit guidance</h3>
-                </div>
-              </div>
-              <div className="mt-4 rounded-xl border border-[#eeeafd] bg-[#faf9ff] p-3">
-                <p className="text-xs font-semibold">Suggested visit focus</p>
-                <p className="mt-1 text-xs leading-5 text-saivie-plum">
-                  Confirm pregnancy dating and obstetric history, then establish the baseline risk and due date.
-                </p>
-              </div>
-              <div className="mt-3 space-y-2">
-                {[
-                  "Was the LMP certain and were cycles regular?",
-                  "Any pain, bleeding or change in fetal movement?",
-                  "Any prior pregnancy, loss, ectopic or surgery?",
-                ].map((question, index) => (
-                  <button key={question} type="button" onClick={onConsultation}
-                    className="flex w-full items-center gap-2 rounded-lg border border-saivie-border px-3 py-2.5 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted">
-                    <span className="text-[10px] text-[#6258ea]">{index + 1}</span>
-                    <span className="flex-1">{question}</span>
-                    <span aria-hidden="true">+</span>
-                  </button>
-                ))}
-              </div>
-              <Button variant="outline" className="mt-3 w-full" onClick={onConsultation}>Open consultation</Button>
-            </section>
-            <section className={`${card}`}>
-              <h3 className="text-sm font-semibold">Visit context</h3>
-              <dl className="mt-3 divide-y divide-saivie-border text-xs">
-                <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Visit type</dt><dd className="font-semibold">Pregnancy consultation</dd></div>
-                <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Recorded LMP</dt><dd className="font-semibold">{dateLabel(selected?.details.lmp || (typeof patient.lmp === "string" ? patient.lmp : null))}</dd></div>
-                <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Last completed</dt><dd className="font-semibold">{last ? String(last.date) : "None recorded"}</dd></div>
-              </dl>
-            </section>
-          </aside>
-        </div>
-      )}
-      <div
-        className="flex flex-wrap items-stretch gap-2"
-        role="group"
-        aria-label="Pregnancy episodes"
-      >
-        {episodes.map((episode) => (
-          <button
-            key={episode.id}
-            type="button"
-            aria-pressed={episode.id === selected?.id}
-            onClick={() => {
-              setSelectedId(episode.id);
-              setShowAllTrail(false);
-            }}
-            className={`${card} !p-3 text-left text-xs ${episode.id === selected?.id ? "border-2 border-saivie-teal font-semibold" : ""}`}
-          >
-            <span className="block">
-              Pregnancy {episode.details.number} ·{" "}
-              {episode.details.status === "current" ? "Current" : "Past"}
-            </span>
-            <span className="mt-1 block font-normal">
-              {episode.details.status === "current"
-                ? `LMP ${dateLabel(episode.details.lmp)}`
-                : `${dateLabel(episode.details.startDate || episode.details.lmp)} to ${dateLabel(episode.details.endDate)} · ${episode.details.outcome}`}
-            </span>
-          </button>
-        ))}
-      </div>
+      <PregnancyEpisodeSelector
+        episodes={episodes}
+        selectedId={selected?.id ?? null}
+        onSelect={(id) => {
+          setSelectedId(id);
+          setShowAllTrail(false);
+        }}
+      />
       {!canEdit && (
         <p className="text-xs text-muted-foreground">
           Pregnancy episodes are read-only here. Patient intake and reception
@@ -637,14 +669,14 @@ export function PregnancyOverview({
       )}
       {!canEdit && !selected && (
         <p className="text-xs">
-          Ask the doctor to open Summary once to automatically establish
-          episodes from the recorded pregnancy history.
+          No pregnancy episode has been established. Reception can review
+          patient-provided details; no episode is inferred here.
         </p>
       )}
       {!recordsReady && (
         <p role="status" className="text-xs">
-          Record sources are loading or unavailable. Episode editing is disabled
-          until the date trail can be reviewed.
+          Record sources are loading or unavailable. The displayed history may
+          be incomplete until those sources are available.
         </p>
       )}
       {current && (
@@ -695,19 +727,7 @@ export function PregnancyOverview({
           </p>
         </section>
       )}
-      {!selected ? (
-        <section className={card}>
-          <h3 className="font-serif text-lg font-semibold">
-            No saved pregnancy episode
-          </h3>
-          <p className="mt-2 text-sm">
-            Current patient record LMP:{" "}
-            {dateLabel(typeof patient.lmp === "string" ? patient.lmp : null)}.
-            This is not yet a confirmed episode. Earlier pregnancy dates and
-            outcomes will not be guessed.
-          </p>
-        </section>
-      ) : (
+      {selected && !current && (
         <section className={card}>
           <div className="flex flex-wrap justify-between gap-4">
             <div>
@@ -735,17 +755,6 @@ export function PregnancyOverview({
                 LMP {dateLabel(selected.details.lmp)} · How conceived:{" "}
                 {selected.details.conceptionMethod || "Not recorded"}
               </p>
-              {current && (
-                <p className="mt-1 text-xs">
-                  Cycle length:{" "}
-                  {historyText(
-                    patient.cycleLength ||
-                      historyRecord(historyRecord(history.onboarding).cycle)
-                        .cycleLength,
-                  ) || "Not recorded"}{" "}
-                  (current patient history)
-                </p>
-              )}
             </div>
           </div>
           {gestation && (
@@ -784,72 +793,17 @@ export function PregnancyOverview({
         </section>
       )}
       {current && (
-        <section className={card} aria-label="Pregnancy clinical summary">
-          <h3 className="font-serif text-lg font-semibold">Pregnancy clinical summary</h3>
-          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div><dt className="text-xs text-muted-foreground">Gravida / parity</dt><dd className="mt-1 font-medium">{gravidaParity}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">LMP</dt><dd className="mt-1 font-medium">{dateLabel(selected?.details.lmp || (typeof patient.lmp === "string" ? patient.lmp : null))}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">EDD</dt><dd className="mt-1 font-medium">{gestation?.dueDate || "Not recorded"}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">POG</dt><dd className="mt-1 font-medium">{gestation ? `${gestation.weeks} weeks ${gestation.days} days · ${gestation.trimester}` : "Not recorded"}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Married since</dt><dd className="mt-1 font-medium">{relationship === "Married" && marriedSince !== "Not recorded" ? marriedSince : relationship || "Not recorded"}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Method of contraception</dt><dd className="mt-1 font-medium">{contraception}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Chief complaint</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{chiefComplaint}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Past medical history</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{medicalHistory}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Surgical history</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{surgicalHistory}</dd></div>
-          </dl>
-        </section>
-      )}
-      {current && (
-        <section className={card}>
-          <h3 className="font-serif text-lg font-semibold">
-            Today's check-in · {today}
-          </h3>
-          {recordsReady && ["bp", "pulse", "weight", "spo2"].every((key) => !historyText(measured[key])) && <RecordScenarioIllustration pregnancy scenario="vitals" decorative onAdd={onVitals} actionLabel="Record vital signs" />}
-          <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {[
-              ["Blood pressure", measured.bp, "mmHg"],
-              ["Pulse", measured.pulse, "bpm"],
-              ["Weight", measured.weight, "kg"],
-              ["SpO2", measured.spo2, "%"],
-              ["Hemoglobin", hb?.value ?? measured.hb, "g/dL"],
-            ].map(([label, value, unit]) => (
-              <div
-                key={String(label)}
-                className="rounded-lg border border-dashed p-3 text-xs"
-              >
-                <p>{String(label)}</p>
-                <p className="mt-2 font-semibold">
-                  {historyText(value) || "Not recorded"}{" "}
-                  {historyText(value) ? String(unit) : ""}
-                </p>
-              </div>
-            ))}
-            <div className="rounded-lg border border-dashed p-3 text-xs">
-              <p>Blood sugar</p>
-              {sugar.length ? (
-                sugar.map((lab) => (
-                  <p key={String(lab.id)} className="mt-2">
-                    {historyText(lab.testName)}:{" "}
-                    {historyText(lab.value) || "See report"}{" "}
-                    {historyText(lab.unit) || "(unit not recorded)"}
-                  </p>
-                ))
-              ) : (
-                <p className="mt-2">Not recorded</p>
-              )}
-            </div>
-          </div>
-          <p className="mt-3 text-xs">
-            Vitals:{" "}
-            {checkInVisit
-              ? `latest saved consultation ${String(checkInVisit.id)}`
-              : checkInAppointment
-                ? `appointment ${String(checkInAppointment.id)}`
-                : "no linked encounter today"}
-            . Labs: today's linked results. All same-day records remain in the
-            date trail; previous readings are not today's check-in.
-          </p>
-        </section>
+        <PregnancyCheckIn
+          today={today}
+          recordsReady={recordsReady}
+          measured={measured}
+          hb={hb}
+          sugar={sugar}
+          checkInVisit={checkInVisit}
+          checkInAppointment={checkInAppointment}
+          onVitals={onVitals}
+          historyText={historyText}
+        />
       )}
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -950,39 +904,43 @@ export function PregnancyOverview({
             ))}
         </section>
       )}
-      <section className={card}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-serif text-lg font-semibold">
-            {showAllTrail
-              ? "All patient dates (including unassigned records)"
-              : selected
-                ? `Pregnancy ${selected.details.number} date trail`
-                : "Patient date trail"}
-          </h3>
-          <Button
-            variant="outline"
-            onClick={() => setShowAllTrail((value) => !value)}
-          >
-            {showAllTrail ? "Show selected pregnancy" : "All patient dates"}
-          </Button>
-        </div>
-        {recordsReady ? (
-          <PatientVisitTimeline
-            onNewRecord={onConsultation}
-            pregnancy
-            key={`${patient.id}:${selected?.id}:${showAllTrail}`}
-            visits={trail}
-            patient={{
-              ...patient,
-              lmp: showAllTrail ? null : selected?.details.lmp || null,
-            }}
-          />
-        ) : (
-          <p className="mt-3 text-sm">
-            Date trail is incomplete until record sources load successfully.
-          </p>
-        )}
-      </section>
+      <PregnancyDateTrail
+        showAllTrail={showAllTrail}
+        onToggle={() => setShowAllTrail((value) => !value)}
+        recordsReady={recordsReady}
+        selectedNumber={selected?.details.number}
+        timeline={
+          recordsReady && trail.length === 0 ? (
+            <NoRecordMatching
+              title={
+                showAllTrail
+                  ? "No patient records to display"
+                  : selected
+                    ? `No records match Pregnancy ${selected.details.number}`
+                    : "No patient records to display"
+              }
+              description={
+                showAllTrail
+                  ? "There are no appointments, consultation notes or reports available in this date trail."
+                  : "No appointments or consultation notes are explicitly linked to this pregnancy. Unassigned records remain in All patient dates and are not attributed automatically."
+              }
+              actionItems={missing}
+              pending={assignToReception.isPending}
+            />
+          ) : (
+            <PatientVisitTimeline
+              onNewRecord={onConsultation}
+              pregnancy
+              key={`${patient.id}:${selected?.id}:${showAllTrail}`}
+              visits={trail}
+              patient={{
+                ...patient,
+                lmp: showAllTrail ? null : selected?.details.lmp || null,
+              }}
+            />
+          )
+        }
+      />
     </div>
   );
 }

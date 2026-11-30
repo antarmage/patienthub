@@ -138,9 +138,9 @@ test("missing allergy and vitals artwork waits for ready sources and respects re
   const recorded = render([current]);
   assert.doesNotMatch(recorded, /data-records-scenario="allergies"|data-records-scenario="vitals"/);
 });
-test("current pregnancy summary shows the requested clinical baseline fields", () => {
+test("current pregnancy pre-visit shows the requested clinical baseline fields", () => {
   const html = render([current]);
-  assert.match(html, /Pregnancy clinical summary/);
+  assert.match(html, /Pregnancy &amp; background details/);
   assert.match(html, /Gravida \/ parity/);
   assert.match(html, /G2 P1/);
   assert.match(html, /EDD/);
@@ -209,6 +209,18 @@ test("empty API response awaits authenticated detection rather than inventing un
   assert.ok(html.includes("2 pregnancies"));
   assert.ok(html.includes("0 episode records saved"));
   assert.ok(html.includes("Overall patient history"));
+});
+test("empty pregnancy date trail shows matching guidance and expandable action items", () => {
+  const html = render([current], true, true, patient, undefined, {
+    appointments: [],
+    visits: [],
+    labs: [],
+  });
+  assert.match(html, /No records match Pregnancy 2/);
+  assert.match(html, /Unassigned records remain in All patient dates/);
+  assert.match(html, /Action items/);
+  assert.match(html, /viewBox="0 0 320 180"/);
+  assert.match(html, /Associate this pregnancy with its appointments/);
 });
 test("all earlier graph types remain available for explicitly linked pregnancy records", () => {
   const html = render([past, current]);
