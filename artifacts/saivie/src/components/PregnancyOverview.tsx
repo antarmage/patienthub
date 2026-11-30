@@ -478,6 +478,8 @@ export function PregnancyOverview({
     showAllTrail ? appointments : context.appointments,
     showAllTrail ? documents : [],
   );
+  const readiness = Math.max(20, 100 - missing.length * 12);
+  const priorityItems = missing.slice(0, 4);
   return (
     <div className="space-y-4" data-testid="pregnancy-overview">
       {detection.isPending && (
@@ -498,6 +500,105 @@ export function PregnancyOverview({
         <p role="status" className={card}>
           {detection.data.message}
         </p>
+      )}
+      {current && (
+        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#5534d8] via-[#6258ea] to-[#7367b8] px-5 py-5 text-white shadow-sm sm:px-7 sm:py-6">
+          <div className="absolute -right-16 -top-20 h-52 w-52 rounded-full border border-white/10" />
+          <div className="absolute -bottom-24 right-28 h-44 w-44 rounded-full border border-white/10" />
+          <div className="relative flex flex-wrap items-center justify-between gap-5">
+            <div className="max-w-3xl">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/75">
+                Pre-visit briefing · {today}
+              </p>
+              <h2 className="mt-2 font-serif text-2xl font-semibold sm:text-3xl">
+                Get clear before {historyText(patient.name) || "the patient"} arrives
+              </h2>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-white/85">
+                Resolve the missing pregnancy, obstetric and safety details before the consultation. Confirmed clinical facts remain clearly separated from items still to validate.
+              </p>
+            </div>
+            <div className="flex min-w-[180px] items-center gap-4 rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full border-[7px] border-white/20 text-sm font-bold">
+                {readiness}%
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/70">Visit readiness</p>
+                <p className="mt-1 text-sm font-semibold">{missing.length ? "Needs preparation" : "Ready for review"}</p>
+                <p className="mt-1 text-[10px] text-white/70">{missing.length} details remain</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+      {current && (
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(280px,.65fr)]">
+          <section className={`${card} overflow-hidden !p-0`}>
+            <div className="flex items-center justify-between border-b border-saivie-border px-5 py-4">
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-saivie-teal">Priority for today</p>
+                <h3 className="mt-1 text-base font-semibold">Prepare these before the visit</h3>
+              </div>
+              <span className="text-xs text-muted-foreground">{priorityItems.length} of {missing.length || 0} ready</span>
+            </div>
+            {priorityItems.length ? priorityItems.map((item, index) => (
+              <div key={item.label} className="flex items-center gap-4 border-b border-saivie-border px-5 py-4 last:border-b-0">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-saivie-sage text-xs font-bold text-saivie-teal">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-saivie-plum">{item.label}</p>
+                </div>
+                {item.action && (
+                  <Button variant="ghost" size="sm" onClick={item.action} className="shrink-0 text-saivie-teal">
+                    {item.button || "Review"} →
+                  </Button>
+                )}
+              </div>
+            )) : (
+              <p className="px-5 py-6 text-sm text-saivie-plum">No priority gaps remain in the recorded baseline.</p>
+            )}
+          </section>
+          <aside className="space-y-4">
+            <section className={`${card} border-[#ddd7ff]`}>
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#eceaff] text-[#6258ea]">✦</div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#6258ea]">Clinical copilot</p>
+                  <h3 className="text-sm font-semibold">Pre-visit guidance</h3>
+                </div>
+              </div>
+              <div className="mt-4 rounded-xl border border-[#eeeafd] bg-[#faf9ff] p-3">
+                <p className="text-xs font-semibold">Suggested visit focus</p>
+                <p className="mt-1 text-xs leading-5 text-saivie-plum">
+                  Confirm pregnancy dating and obstetric history, then establish the baseline risk and due date.
+                </p>
+              </div>
+              <div className="mt-3 space-y-2">
+                {[
+                  "Was the LMP certain and were cycles regular?",
+                  "Any pain, bleeding or change in fetal movement?",
+                  "Any prior pregnancy, loss, ectopic or surgery?",
+                ].map((question, index) => (
+                  <button key={question} type="button" onClick={onConsultation}
+                    className="flex w-full items-center gap-2 rounded-lg border border-saivie-border px-3 py-2.5 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted">
+                    <span className="text-[10px] text-[#6258ea]">{index + 1}</span>
+                    <span className="flex-1">{question}</span>
+                    <span aria-hidden="true">+</span>
+                  </button>
+                ))}
+              </div>
+              <Button variant="outline" className="mt-3 w-full" onClick={onConsultation}>Open consultation</Button>
+            </section>
+            <section className={`${card}`}>
+              <h3 className="text-sm font-semibold">Visit context</h3>
+              <dl className="mt-3 divide-y divide-saivie-border text-xs">
+                <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Visit type</dt><dd className="font-semibold">Pregnancy consultation</dd></div>
+                <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Recorded LMP</dt><dd className="font-semibold">{dateLabel(selected?.details.lmp || (typeof patient.lmp === "string" ? patient.lmp : null))}</dd></div>
+                <div className="flex justify-between gap-3 py-2"><dt className="text-muted-foreground">Last completed</dt><dd className="font-semibold">{last ? String(last.date) : "None recorded"}</dd></div>
+              </dl>
+            </section>
+          </aside>
+        </div>
       )}
       {!!episodes.length && unassignedCount > 0 && (
         <div className={card}>
@@ -738,86 +839,6 @@ export function PregnancyOverview({
           </dl>
         </section>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section className={card}>
-          <h3 className="font-serif text-lg font-semibold">
-            Needs attention · {missing.length} information{" "}
-            {missing.length === 1 ? "gap" : "gaps"}
-          </h3>
-          <p className="mt-1 text-xs">
-            Missing information is not a clinical diagnosis or a “Critical” risk
-            finding. Patient baseline details apply across pregnancies.
-          </p>
-          {recordsReady && !baseline.allergies && <RecordScenarioIllustration pregnancy scenario="allergies" decorative onAdd={onProfile} actionLabel="Record allergies" />}
-          <p className="mt-3 text-xs">
-            Age: {baseline.age ?? "Not recorded"}
-            {baseline.age !== null
-              ? " (DOB or recorded age; retained until corrected)"
-              : ""}{" "}
-            · Blood group: {baseline.bloodGroup || "Not recorded"} · Allergies:{" "}
-            {baseline.allergies || "Not recorded"}
-          </p>
-          <ul className="mt-3 divide-y">
-            {missing.map((item) => (
-              <li
-                key={item.label}
-                className="flex items-center justify-between gap-3 py-3 text-sm"
-              >
-                <span>{item.label}</span>
-                {item.action && (
-                  <Button variant="outline" size="sm" onClick={item.action}>
-                    {item.button}
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {!missing.length && (
-            <p className="mt-3 text-sm">
-              These baseline fields are recorded. This is not a clinical
-              clearance or a normal-risk assessment.
-            </p>
-          )}
-        </section>
-        <section className={card}>
-          <h3 className="font-serif text-lg font-semibold">
-            {current ? "Coming up" : "Episode record"}
-          </h3>
-          {current &&
-            upcoming.map((appointment) => (
-              <div
-                key={String(appointment.id)}
-                className="mt-3 border-b pb-3 text-sm"
-              >
-                <strong>{String(appointment.date)}</strong> ·{" "}
-                {historyText(appointment.type) || "Appointment"}
-                <p className="mt-1 text-xs">
-                  {appointmentLabel(appointment, today)}
-                </p>
-              </div>
-            ))}
-          {current && !upcoming.length && (
-            <p className="mt-3 text-sm">
-              No upcoming bookings assigned to this pregnancy.
-            </p>
-          )}
-          <p className="mt-3 text-xs">
-            Last completed appointment:{" "}
-            {last
-              ? `${String(last.date)} · ${historyText(last.type)}`
-              : "Not recorded for this episode"}
-          </p>
-          <p className="mt-3 text-xs">
-            {context.appointments.length} linked appointments ·{" "}
-            {context.visits.length} saved clinical notes · {context.labs.length}{" "}
-            linked lab results
-          </p>
-          <p className="mt-2 text-xs">
-            Unassigned records remain available in All patient dates; they are
-            not included in this pregnancy's trends.
-          </p>
-        </section>
-      </div>
       {current && (
         <section className={card}>
           <h3 className="font-serif text-lg font-semibold">
