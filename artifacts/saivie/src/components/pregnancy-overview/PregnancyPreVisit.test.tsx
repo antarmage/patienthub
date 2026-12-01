@@ -4,7 +4,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PregnancyPreVisit } from "./PregnancyPreVisit";
 
-function render(canAssign = true) {
+function render(canAssign = true, receptionIntake = false) {
   return renderToStaticMarkup(
     <PregnancyPreVisit
       patientName="Test patient"
@@ -25,9 +25,13 @@ function render(canAssign = true) {
       }}
       intakeFields={[
         { label: "Gravida / parity", value: "G2 · parity not recorded" },
+        { label: "Chief complaint", value: "Tiredness", description: "From reception" },
+        { label: "Past medical history", value: "Hypothyroidism" },
+        { label: "Past surgical history", value: "Previous caesarean" },
+        { label: "Married since", value: "2019" },
+        { label: "Method of contraception", value: "Oral pills" },
       ]}
-      knownFields={[{ label: "Pregnancy status", value: "Pregnancy care context" }]}
-      confirmFields={[{ label: "Age / date of birth", value: "Not recorded" }]}
+      confirmFields={[{ label: "Allergies & medicines", value: "Penicillin (rash)" }]}
       checkInItems={["Date of birth", "Allergies"]}
       priorityItems={[
         {
@@ -42,35 +46,66 @@ function render(canAssign = true) {
         visitType: "Pregnancy confirmation",
         lastVisit: "None on record",
       }}
-      onAssignTask={() => undefined}
+      investigations={[
+        {
+        id: "lab-1",
+        testName: "Haemoglobin",
+        date: "2026-11-02",
+        value: "9.8 g/dL",
+        status: "Low",
+        referenceRange: "11.0–15.0",
+        },
+      ]}
+      investigationsReady
+      medications={[
+        {
+        id: 1,
+        name: "Ferrous sulphate",
+        dose: "200 mg",
+        frequency: "Once daily",
+        status: "Active",
+        },
+      ]}
+      medicationRecordsAvailable
+      reportedMedicationHistory="Patient-reported iron supplement"
       onAssign={() => undefined}
       onSendCheckIn={() => undefined}
       onConsultation={() => undefined}
       onViewHistory={() => undefined}
+      onOpenIntake={receptionIntake ? () => undefined : undefined}
     />,
   );
 }
 
-test("pre-visit layout shows dating, intake, snapshot, copilot and visit context", () => {
+test("pre-visit layout shows complaint, brief, investigations, medicines and care-team tasks", () => {
   const html = render();
   for (const content of [
-    "Dating &amp; episode",
+    "Why she is here",
+    "Before you walk in",
+    "Last investigations",
+    "Current medicines",
     "Pregnancy &amp; background details",
-    "Clinical snapshot",
-    "Pre-visit guidance",
-    "Check-in request",
-    "Visit context",
+    "Care team",
     "Appointment · 11:30 AM",
+    "Haemoglobin",
+    "Ferrous sulphate",
+    "Send check-in request",
   ]) {
     assert.ok(html.includes(content), content);
   }
-  assert.ok(html.includes("Assign episode review"));
-  assert.ok(!html.includes("Edit details"));
+  assert.ok(html.includes("Review in consultation"));
+  assert.ok(!html.includes(">Edit<"));
 });
 
-test("read-only pre-visit hides episode and care-team assignment controls", () => {
+test("read-only pre-visit hides care-team assignment controls", () => {
   const html = render(false);
-  assert.ok(!html.includes("Assign episode review"));
-  assert.ok(html.includes("Patient details are collected through patient intake"));
+  assert.ok(!html.includes("Assign to reception"));
+  assert.ok(html.includes("Patient details are collected by the patient or reception"));
   assert.match(html, /disabled=""/);
+});
+
+test("reception can update intake without adding clinician edit controls", () => {
+  const html = render(false, true);
+  assert.ok(html.includes("Update intake details"));
+  assert.ok(!html.includes(">Edit<"));
 });

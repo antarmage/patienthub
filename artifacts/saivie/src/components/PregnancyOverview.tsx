@@ -26,7 +26,11 @@ import {
 import { historyRecord, historyText } from "@/lib/receptionPatientHistory";
 import { appointmentLabel, visitTrail } from "@/lib/visitTrail";
 import { summaryTrends, type SummaryLab } from "@/lib/patientSummary";
-import { PregnancyPreVisit } from "@/components/pregnancy-overview/PregnancyPreVisit";
+import {
+  PregnancyPreVisit,
+  type PregnancyPreVisitInvestigation,
+  type PregnancyPreVisitMedication,
+} from "@/components/pregnancy-overview/PregnancyPreVisit";
 import { NoRecordMatching } from "@/components/pregnancy-overview/NoRecordMatching";
 import {
   PregnancyEpisodeSelector,
@@ -38,18 +42,6 @@ import type {
 } from "../../../../lib/db/src/pregnancy-episodes";
 
 const dateLabel = (value: string | null) => value || "Not recorded";
-const clinicalDateLabel = (value: string) => {
-  const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value)
-    ? new Date(`${value}T00:00:00`)
-    : null;
-  return parsed && !Number.isNaN(parsed.getTime())
-    ? parsed.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
-    : value || "Not recorded";
-};
 const card =
   "min-w-0 rounded-2xl border border-saivie-border bg-white p-4 sm:p-5";
 function MeasurementGraphs({
@@ -139,6 +131,7 @@ export function PregnancyOverview({
   appointments,
   visits,
   labs,
+  medications,
   documents = [],
   canEdit = false,
   recordsReady,
@@ -151,6 +144,7 @@ export function PregnancyOverview({
   appointments: Record<string, unknown>[];
   visits: Record<string, unknown>[];
   labs: Record<string, unknown>[];
+  medications?: PregnancyPreVisitMedication[];
   documents?: Record<string, unknown>[];
   canEdit?: boolean;
   recordsReady: boolean;
@@ -459,15 +453,48 @@ export function PregnancyOverview({
   const patientLmp = typeof patient.lmp === "string" ? patient.lmp : "";
   const episodeLmp = selected?.details.lmp || "";
   const preVisitLmp = episodeLmp || patientLmp;
-  const medications =
+  const reportedMedicationHistory =
     historyText(history.drug) || historyText(health.medications) || "";
+  const preVisitInvestigations: PregnancyPreVisitInvestigation[] = [
+    ...context.labs,
+  ]
+    .sort((a, b) =>
+      String(b.date || "").localeCompare(String(a.date || "")),
+    )
+    .slice(0, 6)
+    .map((lab, index) => {
+      const resultDetails = historyRecord(lab.results);
+      const rawValue =
+        typeof resultDetails.rawValue === "string" &&
+        resultDetails.rawValue.trim()
+          ? resultDetails.rawValue.trim()
+          : typeof lab.value === "number" || typeof lab.value === "string"
+            ? String(lab.value)
+            : "";
+      const unit = typeof lab.unit === "string" ? lab.unit.trim() : "";
+      return {
+        id: String(lab.id ?? `${lab.date}:${lab.testName}:${index}`),
+        testName: historyText(lab.testName) || "Investigation",
+        date: historyText(lab.date),
+        value: [rawValue, unit].filter(Boolean).join(" ") || "See report",
+        status:
+          historyText(lab.status) ||
+          historyText(resultDetails.status) ||
+          historyText(resultDetails.flag) ||
+          undefined,
+        referenceRange:
+          historyText(resultDetails.referenceRange) ||
+          historyText(lab.referenceRange) ||
+          undefined,
+      };
+    });
   const checkInItems = [
     typeof patient.dob === "string" && patient.dob.trim()
       ? ""
       : "Date of birth",
     baseline.bloodGroup ? "" : "Blood group",
     baseline.allergies ? "" : "Allergies",
-    medications ? "" : "Current medicines",
+    reportedMedicationHistory || medications?.length ? "" : "Current medicines",
   ].filter(Boolean);
   const intakeFields = [
     {
@@ -514,33 +541,6 @@ export function PregnancyOverview({
       description: "Include obstetric and abdominal surgery",
     },
   ];
-  const knownFields = [
-    {
-      label: "Pregnancy status",
-      value: selected ? "Episode saved for review" : "Pregnancy care context",
-    },
-    {
-      label: "LMP",
-      value: clinicalDateLabel(preVisitLmp),
-      description: episodeLmp
-        ? "Saved episode · verify at consultation"
-        : patientLmp
-          ? "Patient-entered · not yet validated"
-          : undefined,
-    },
-    {
-      label: "Phone",
-      value: historyText(patient.phone) || "Not recorded",
-    },
-    {
-      label: "Linked visits",
-      value: context.visits.length
-        ? `${context.visits.length} saved ${context.visits.length === 1 ? "visit" : "visits"}`
-        : context.appointments.length
-          ? `${context.appointments.length} ${context.appointments.length === 1 ? "appointment" : "appointments"} · no visit note`
-          : "None",
-    },
-  ];
   const confirmFields = [
     {
       label: "Age / date of birth",
@@ -558,7 +558,7 @@ export function PregnancyOverview({
       label: "Allergies & medicines",
       value: [
         baseline.allergies || "Allergies not recorded",
-        medications || "Medicines not recorded",
+        reportedMedicationHistory || "Medicines not recorded",
       ].join(" · "),
     },
   ];
@@ -625,10 +625,14 @@ export function PregnancyOverview({
             explanation: datingExplanation,
           }}
           intakeFields={intakeFields}
-          knownFields={knownFields}
           confirmFields={confirmFields}
           checkInItems={checkInItems}
           priorityItems={priorityItems}
+          investigations={preVisitInvestigations}
+          investigationsReady={recordsReady}
+          medications={medications || []}
+          medicationRecordsAvailable={medications !== undefined}
+          reportedMedicationHistory={reportedMedicationHistory}
           visitContext={{
             appointmentDate: preVisitAppointment
               ? String(preVisitAppointment.date || "")
@@ -641,7 +645,6 @@ export function PregnancyOverview({
             ) || "Not recorded",
             lastVisit: last?.date ? String(last.date) : "None on record",
           }}
-          onAssignTask={(task) => assignToReception.mutate(task)}
           onAssign={(item) => item.action?.()}
           onSendCheckIn={() =>
             assignToReception.mutate(

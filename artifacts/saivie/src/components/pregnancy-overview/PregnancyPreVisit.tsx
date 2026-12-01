@@ -3,7 +3,6 @@ import {
   CalendarDays,
   ClipboardCheck,
   Clock3,
-  FileClock,
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
@@ -21,53 +20,22 @@ export type PregnancyPriorityItem = {
   action?: () => void;
 };
 
-function PreVisitFields({ fields }: { fields: PregnancyPreVisitField[] }) {
-  return (
-    <dl className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
-      {fields.map((field) => (
-        <div key={field.label} className="min-w-0">
-          <dt className="text-xs font-medium text-muted-foreground">
-            {field.label}
-          </dt>
-          <dd className="mt-1 break-words text-sm font-semibold text-saivie-plum">
-            {field.value || "Not recorded"}
-          </dd>
-          {field.description && (
-            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-              {field.description}
-            </p>
-          )}
-        </div>
-      ))}
-    </dl>
-  );
-}
+export type PregnancyPreVisitInvestigation = {
+  id: string;
+  testName: string;
+  date: string;
+  value: string;
+  status?: string;
+  referenceRange?: string;
+};
 
-function SectionHeading({
-  eyebrow,
-  title,
-  icon,
-}: {
-  eyebrow: string;
-  title: string;
-  icon: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center gap-3">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-saivie-sage text-saivie-teal">
-        {icon}
-      </span>
-      <div>
-        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-saivie-teal">
-          {eyebrow}
-        </p>
-        <h3 className="mt-0.5 text-base font-semibold text-saivie-plum">
-          {title}
-        </h3>
-      </div>
-    </div>
-  );
-}
+export type PregnancyPreVisitMedication = {
+  id: number;
+  name: string;
+  dose?: string;
+  frequency?: string;
+  status?: string;
+};
 
 function displayDate(value: string) {
   const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value)
@@ -82,6 +50,64 @@ function displayDate(value: string) {
     : value || "Not recorded";
 }
 
+function FieldValue({ field }: { field?: PregnancyPreVisitField }) {
+  return (
+    <div>
+      <dt className="text-[11px] font-medium text-muted-foreground">
+        {field?.label || "Details"}
+      </dt>
+      <dd className="mt-1 break-words text-sm font-semibold text-saivie-plum">
+        {field?.value || "Not recorded"}
+      </dd>
+      {field?.description && (
+        <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
+          {field.description}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SummaryCard({
+  title,
+  eyebrow,
+  icon,
+  action,
+  children,
+}: {
+  title: string;
+  eyebrow?: string;
+  icon?: React.ReactNode;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="min-w-0 rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {icon && (
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-saivie-sage text-saivie-teal">
+              {icon}
+            </span>
+          )}
+          <div>
+            {eyebrow && (
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-saivie-teal">
+                {eyebrow}
+              </p>
+            )}
+            <h3 className="mt-0.5 text-base font-semibold text-saivie-plum">
+              {title}
+            </h3>
+          </div>
+        </div>
+        {action}
+      </div>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
 export function PregnancyPreVisit({
   patientName,
   today,
@@ -92,12 +118,15 @@ export function PregnancyPreVisit({
   canAssign,
   dating,
   intakeFields,
-  knownFields,
   confirmFields,
   checkInItems,
   priorityItems,
   visitContext,
-  onAssignTask,
+  investigations,
+  investigationsReady,
+  medications,
+  medicationRecordsAvailable,
+  reportedMedicationHistory,
   onAssign,
   onSendCheckIn,
   onConsultation,
@@ -121,7 +150,6 @@ export function PregnancyPreVisit({
     explanation: string;
   };
   intakeFields: PregnancyPreVisitField[];
-  knownFields: PregnancyPreVisitField[];
   confirmFields: PregnancyPreVisitField[];
   checkInItems: string[];
   priorityItems: PregnancyPriorityItem[];
@@ -131,386 +159,397 @@ export function PregnancyPreVisit({
     visitType: string;
     lastVisit: string;
   };
-  onAssignTask: (task: string) => void;
+  investigations: PregnancyPreVisitInvestigation[];
+  investigationsReady: boolean;
+  medications: PregnancyPreVisitMedication[];
+  medicationRecordsAvailable: boolean;
+  reportedMedicationHistory: string;
   onAssign: (item: PregnancyPriorityItem) => void;
   onSendCheckIn: () => void;
   onConsultation?: () => void;
   onViewHistory?: () => void;
   onOpenIntake?: () => void;
 }) {
-  const formattedToday = displayDate(today);
+  const getField = (label: string) =>
+    intakeFields.find((field) => field.label === label);
+  const complaint = getField("Chief complaint");
+  const gravidaParity = getField("Gravida / parity");
+  const medicalHistory = getField("Past medical history");
+  const surgicalHistory = getField("Past surgical history");
+  const marriedSince = getField("Married since");
+  const contraception = getField("Method of contraception");
+  const activeMedications = medications.filter(
+    (medicine) => !medicine.status || medicine.status.toLowerCase() === "active",
+  );
+  const allergyAndMedicationSummary = confirmFields.find((field) =>
+    field.label.toLowerCase().includes("allergies"),
+  );
+  const visitDate = visitContext.appointmentDate
+    ? `${visitContext.appointmentDate === today ? "Today" : displayDate(visitContext.appointmentDate)}${visitContext.appointmentTime ? ` · ${visitContext.appointmentTime}` : ""}`
+    : "No upcoming visit booked";
 
   return (
-    <>
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#5534d8] via-[#6258ea] to-[#7367b8] px-5 py-5 text-white shadow-sm sm:px-7 sm:py-6">
-        <div className="absolute -right-16 -top-20 h-52 w-52 rounded-full border border-white/10" />
-        <div className="absolute -bottom-24 right-28 h-44 w-44 rounded-full border border-white/10" />
-        <div className="relative flex flex-wrap items-center justify-between gap-5">
-          <div className="max-w-3xl">
-            <p className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] text-white/75">
-              <span>Pre-visit briefing · {formattedToday}</span>
-              {arrivalLabel && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span>{arrivalLabel}</span>
-                </>
-              )}
+    <div className="space-y-4" data-testid="pregnancy-pre-visit">
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-saivie-border bg-white px-4 py-4 sm:px-5">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-saivie-teal">
+            Why she is here · chief complaint
+          </p>
+          <p className="mt-2 whitespace-pre-wrap text-sm font-semibold text-saivie-plum">
+            {complaint?.value || "Not recorded"}
+          </p>
+          {complaint?.description && (
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {complaint.description}
             </p>
-            <h2 className="mt-2 font-serif text-2xl font-semibold sm:text-3xl">
-              Get clear before {patientName || "the patient"} arrives
-            </h2>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-white/85">
-              The record suggests a pregnancy, but unverified details should not
-              be used to calculate gestation or assign risk. Resolve the
-              essentials first; the rest can wait for the consultation.
-            </p>
-          </div>
-          <div className="flex min-w-[190px] items-center gap-4 rounded-2xl bg-white/10 px-4 py-3 backdrop-blur-sm">
-            <div
-              className="flex h-16 w-16 items-center justify-center rounded-full border-[7px] border-white/20 text-sm font-bold"
-              role="progressbar"
-              aria-label="Visit readiness"
-              aria-valuenow={readiness}
-              aria-valuemin={0}
-              aria-valuemax={100}
-            >
-              {readiness}%
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-white/70">
-                Visit readiness
-              </p>
-              <p className="mt-1 text-sm font-semibold">
-                {missingCount ? "Needs preparation" : "Ready for review"}
-              </p>
-              <p className="mt-1 text-[10px] text-white/70">
-                {missingCount} details remain
-              </p>
-            </div>
-          </div>
+          )}
         </div>
+        {onConsultation && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={onConsultation}
+          >
+            Review in consultation
+          </Button>
+        )}
       </section>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(300px,.8fr)]">
-        <div className="min-w-0 space-y-4">
-          <section className="min-w-0 rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-saivie-teal">
-                  Current pregnancy
-                </p>
-                <h3 className="mt-1 font-serif text-xl font-semibold text-saivie-plum">
-                  Dating &amp; episode
-                </h3>
-                {!dating.hasEpisode && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    No saved pregnancy episode yet
-                  </p>
-                )}
-              </div>
-              {canAssign && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() =>
-                    onAssignTask(
-                      dating.hasEpisode
-                        ? "Review pregnancy episode and dating"
-                        : "Establish pregnancy episode from verified history",
-                    )
-                  }
-                >
-                  {pending ? "Assigning…" : dating.hasEpisode ? "Assign review" : "Assign episode review"}
-                </Button>
-              )}
-            </div>
-            <div className="mt-4 grid gap-4 border-t border-saivie-border pt-4 sm:grid-cols-3">
-              <div className="flex items-start gap-3">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-saivie-sage text-saivie-teal">
-                  <CalendarDays className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                    Recorded LMP
-                  </p>
-                  <p className="mt-1 text-sm font-semibold text-saivie-plum">
-                    {displayDate(dating.lmp)}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    {dating.lmpSource}
-                  </p>
-                  <p className="mt-1 text-[11px] text-muted-foreground">
-                    Cycle length: {dating.cycleLength}
-                  </p>
-                </div>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                  POG · gestational age
-                </p>
-                <p className="mt-1 text-sm font-semibold text-saivie-plum">
-                  {dating.pog}
-                </p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {dating.pog === "Not calculated"
-                    ? "Needs a valid dating basis"
-                    : "Based on the saved dating basis"}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                  EDD · expected delivery
-                </p>
-                <p className="mt-1 text-sm font-semibold text-saivie-plum">
-                  {displayDate(dating.edd)}
-                </p>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  {dating.edd === "Not recorded"
-                    ? "Do not infer until confirmed"
-                    : "From the saved dating basis"}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs leading-5 text-amber-950">
-              <strong>Why this matters:</strong> {dating.explanation}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-saivie-teal">
-                  Clinical intake
-                </p>
-                <h3 className="mt-1 font-serif text-xl font-semibold text-saivie-plum">
-                  Pregnancy &amp; background details
-                </h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Recorded information for clinician review; gaps should be
-                  collected by the care team.
-                </p>
-              </div>
-              {!canAssign && onOpenIntake && (
-                <Button variant="outline" size="sm" onClick={onOpenIntake}>
-                  Update intake details
-                </Button>
-              )}
-            </div>
-            <PreVisitFields fields={intakeFields} />
-          </section>
-
-          <section className="rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <SectionHeading
-                eyebrow="Known vs unknown"
-                title="Clinical snapshot"
-                icon={<ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
-              />
-              {onViewHistory && (
-                <Button variant="outline" size="sm" onClick={onViewHistory}>
-                  View full history
-                </Button>
-              )}
-            </div>
-            <div className="mt-4 grid gap-5 md:grid-cols-2">
-              <div>
-                <h4 className="mb-3 text-sm font-semibold text-saivie-plum">
-                  Known from record
-                </h4>
-                <PreVisitFields fields={knownFields} />
-              </div>
-              <div>
-                <h4 className="mb-3 text-sm font-semibold text-saivie-plum">
-                  Must confirm
-                </h4>
-                <PreVisitFields fields={confirmFields} />
-              </div>
-            </div>
-          </section>
+      <section className="rounded-2xl border border-[#ddd7ff] bg-white p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="flex flex-wrap items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6258ea]">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Clinical copilot · 10-second brief
+              <span className="text-muted-foreground">
+                · {displayDate(today)}
+                {arrivalLabel ? ` · ${arrivalLabel}` : ""}
+              </span>
+            </p>
+            <h2 className="mt-2 font-serif text-2xl font-semibold text-saivie-plum">
+              Before you walk in
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {patientName || "Patient"} · {visitContext.visitType}
+            </p>
+          </div>
+          <div className="rounded-xl bg-[#f7f5ff] px-3 py-2 text-right">
+            <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+              Visit readiness
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-saivie-plum">
+              {readiness}% · {missingCount} details to confirm
+            </p>
+          </div>
         </div>
 
-        <aside className="min-w-0 space-y-4">
-          <section className="rounded-2xl border border-[#ddd7ff] bg-white p-4 sm:p-5">
-            <SectionHeading
-              eyebrow="Clinical copilot"
-              title="Pre-visit guidance"
-              icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
-            />
-            <div className="mt-4 rounded-xl border border-[#eeeafd] bg-[#faf9ff] p-3">
-              <p className="text-xs font-semibold text-saivie-plum">
-                Suggested visit focus
-              </p>
-              <p className="mt-1 text-xs leading-5 text-saivie-plum">
-                Confirm pregnancy dating and obstetric history, then assess
-                risk against verified records. Missing information alone does
-                not establish a risk category.
-              </p>
-            </div>
-            <div className="mt-4">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                Ask first
-              </p>
-              <div className="space-y-2">
-                {[
-                  "Was the LMP date certain and were cycles regular?",
-                  "Any pain, bleeding, dizziness or fever now?",
-                  "Any prior pregnancies, losses, ectopic or surgery?",
-                ].map((question, index) => (
-                  <button
-                    key={question}
-                    type="button"
-                    onClick={onConsultation}
-                    className="flex w-full items-center gap-2 rounded-lg border border-saivie-border px-3 py-2.5 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted"
-                  >
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#eceaff] text-[10px] font-bold text-[#6258ea]">
-                      {index + 1}
-                    </span>
-                    <span className="flex-1">{question}</span>
-                    <span aria-hidden="true">+</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="mt-4 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3">
-              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" aria-hidden="true" />
-              <div>
-                <p className="text-xs font-semibold text-rose-900">Safety check</p>
-                <p className="mt-1 text-[11px] leading-4 text-rose-800">
-                  Escalate before routine review if pain, bleeding or
-                  hemodynamic symptoms are reported.
-                </p>
-              </div>
-            </div>
-            <p className="mt-3 text-[10px] leading-4 text-muted-foreground">
-              Suggestions require clinician review. Nothing is added
-              automatically.
+        <ul className="mt-4 space-y-2 border-t border-[#eeeafd] pt-4 text-sm text-saivie-plum">
+          {priorityItems.length ? (
+            priorityItems.slice(0, 2).map((item) => (
+              <li key={item.label} className="flex gap-2">
+                <span className="mt-0.5 text-[#6258ea]" aria-hidden="true">
+                  •
+                </span>
+                <span>Confirm: {item.label}</span>
+              </li>
+            ))
+          ) : (
+            <li className="flex gap-2">
+              <span className="mt-0.5 text-emerald-700" aria-hidden="true">
+                •
+              </span>
+              <span>No outstanding preparation details are recorded.</span>
+            </li>
+          )}
+          <li className="flex gap-2">
+            <span className="mt-0.5 text-[#6258ea]" aria-hidden="true">
+              •
+            </span>
+            <span>
+              {allergyAndMedicationSummary?.value ||
+                "Allergy and medication details are not recorded."}
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <span className="mt-0.5 text-[#6258ea]" aria-hidden="true">
+              •
+            </span>
+            <span>
+              {dating.pog} · EDD {dating.edd} · {gravidaParity?.value || "Parity not recorded"}
+            </span>
+          </li>
+        </ul>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {[
+            ["POG", dating.pog],
+            ["EDD", dating.edd],
+            ["Episode", dating.hasEpisode ? "Saved · review dating" : "Not recorded"],
+            ["Last visit", visitContext.lastVisit],
+          ].map(([label, value]) => (
+            <span
+              key={label}
+              className="rounded-full border border-saivie-border bg-saivie-surface-muted px-3 py-1.5 text-[11px] text-saivie-plum"
+            >
+              <span className="font-semibold">{label}</span> · {value}
+            </span>
+          ))}
+        </div>
+        <p className="mt-4 flex items-start gap-2 border-t border-[#eeeafd] pt-3 text-[10px] leading-4 text-muted-foreground">
+          <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          Suggestions require clinician review. Nothing is added to the record
+          automatically.
+        </p>
+        {onConsultation && (
+          <Button className="mt-3" size="sm" onClick={onConsultation}>
+            Open consultation
+          </Button>
+        )}
+      </section>
+
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <SummaryCard
+          title="Last investigations"
+          eyebrow="Results"
+          icon={<CalendarDays className="h-4 w-4" aria-hidden="true" />}
+          action={
+            <span className="text-[10px] text-muted-foreground">
+              {investigations.length} recorded
+            </span>
+          }
+        >
+          {investigations.length ? (
+            <ul className="divide-y divide-saivie-border">
+              {investigations.map((investigation) => (
+                <li
+                  key={investigation.id}
+                  className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-saivie-plum">
+                      {investigation.testName}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {displayDate(investigation.date)}
+                      {investigation.referenceRange
+                        ? ` · Ref ${investigation.referenceRange}`
+                        : ""}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-semibold text-saivie-plum">
+                      {investigation.value}
+                    </p>
+                    {investigation.status && (
+                      <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                        {investigation.status}
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {investigationsReady
+                ? "No investigation results are linked to this pregnancy."
+                : "Investigation records are loading or unavailable."}
             </p>
+          )}
+        </SummaryCard>
+
+        <SummaryCard
+          title="Current medicines"
+          eyebrow="Medication review"
+          icon={<ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
+        >
+          {activeMedications.length ? (
+            <ul className="divide-y divide-saivie-border">
+              {activeMedications.map((medicine) => (
+                <li key={medicine.id} className="py-3 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-saivie-plum">
+                      {medicine.name}
+                    </p>
+                    <span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-800">
+                      {medicine.status || "Active"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {[medicine.dose, medicine.frequency].filter(Boolean).join(" · ") ||
+                      "Dose and frequency not recorded"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {medicationRecordsAvailable
+                ? "No active medicines were returned for this overview."
+                : "Medication records are not available in this overview."}
+            </p>
+          )}
+          {reportedMedicationHistory && (
+            <p className="mt-3 rounded-lg bg-saivie-surface-muted p-3 text-[11px] text-muted-foreground">
+              Patient-reported medication history: {reportedMedicationHistory}
+            </p>
+          )}
+          {onViewHistory && (
+            <Button
+              variant="link"
+              size="sm"
+              className="mt-2 h-auto px-0"
+              onClick={onViewHistory}
+            >
+              Review medication history
+            </Button>
+          )}
+        </SummaryCard>
+      </div>
+
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <SummaryCard
+          title="History"
+          eyebrow="Pregnancy & background details"
+          icon={<Clock3 className="h-4 w-4" aria-hidden="true" />}
+          action={
+            onViewHistory ? (
+              <Button variant="outline" size="sm" onClick={onViewHistory}>
+                View full history
+              </Button>
+            ) : undefined
+          }
+        >
+          <dl className="grid gap-x-5 gap-y-4 sm:grid-cols-2">
+            <FieldValue field={medicalHistory} />
+            <FieldValue field={surgicalHistory} />
+            <FieldValue field={gravidaParity} />
+            <FieldValue field={marriedSince} />
+            <FieldValue field={contraception} />
+            <FieldValue
+              field={{
+                label: "LMP · dating basis",
+                value: dating.lmp || "Not recorded",
+                description: dating.lmpSource,
+              }}
+            />
+          </dl>
+          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900">
+            {dating.explanation}
+          </p>
+        </SummaryCard>
+
+        <SummaryCard
+          title="Care team"
+          eyebrow="Pre-visit tasks"
+          icon={<ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
+          action={
+            <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
+              {priorityItems.length ? `${priorityItems.length} open` : "Up to date"}
+            </span>
+          }
+        >
+          <p className="text-xs text-muted-foreground">
+            Patient details are collected by the patient or reception. Assign
+            any remaining preparation to the care team.
+          </p>
+          {onOpenIntake && (
             <Button
               variant="outline"
-              className="mt-3 w-full"
-              onClick={onConsultation}
+              size="sm"
+              className="mt-3"
+              onClick={onOpenIntake}
             >
-              Open consultation
+              Update intake details
             </Button>
-          </section>
-
-          <section className="rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
-            <div className="flex items-center justify-between gap-3">
-              <SectionHeading
-                eyebrow="Care team"
-                title="Check-in request"
-                icon={<FileClock className="h-4 w-4" aria-hidden="true" />}
-              />
-              <span className="rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800">
-                {canAssign ? "Draft" : "Read-only"}
-              </span>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">
-              Ask the care team to collect non-clinical details before the
-              patient arrives.
-            </p>
-            {checkInItems.length ? (
-              <ul className="mt-3 flex flex-wrap gap-2">
+          )}
+          {checkInItems.length > 0 && (
+            <div className="mt-3">
+              <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                To collect
+              </p>
+              <ul className="mt-2 flex flex-wrap gap-2">
                 {checkInItems.map((item) => (
                   <li
                     key={item}
-                    className="rounded-full border border-saivie-border bg-saivie-ivory px-3 py-1.5 text-xs text-saivie-plum"
+                    className="rounded-full border border-saivie-border bg-saivie-surface-muted px-3 py-1.5 text-[11px] text-saivie-plum"
                   >
                     {item}
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                No check-in details are outstanding in the available record.
-              </p>
-            )}
-            <Button
-              className="mt-4 w-full"
-              disabled={!canAssign || pending || checkInItems.length === 0}
-              onClick={onSendCheckIn}
-            >
-              <ClipboardCheck className="mr-2 h-4 w-4" aria-hidden="true" />
-              {pending ? "Sending request…" : "Send to care team"}
-            </Button>
-            {!canAssign && (
-              <p className="mt-2 text-[10px] text-muted-foreground">
-                Patient details are collected through patient intake or
-                reception, not entered here.
-              </p>
-            )}
-          </section>
-
-          <section className="rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
-            <SectionHeading
-              eyebrow="Visit context"
-              title="Appointment"
-              icon={<Clock3 className="h-4 w-4" aria-hidden="true" />}
-            />
-            <dl className="mt-4 space-y-3 text-xs">
-              <div>
-                <dt className="text-muted-foreground">Next visit</dt>
-                <dd className="mt-1 font-semibold text-saivie-plum">
-                  {visitContext.appointmentDate
-                    ? `${visitContext.appointmentDate === today ? "Today" : displayDate(visitContext.appointmentDate)}${visitContext.appointmentTime ? ` · ${visitContext.appointmentTime}` : ""}`
-                    : "No upcoming visit booked"}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Visit type</dt>
-                <dd className="mt-1 font-semibold text-saivie-plum">
-                  {visitContext.visitType}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Last completed visit</dt>
-                <dd className="mt-1 font-semibold text-saivie-plum">
-                  {visitContext.lastVisit === "None on record"
-                    ? visitContext.lastVisit
-                    : displayDate(visitContext.lastVisit)}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          {!!priorityItems.length && (
-            <section className="rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
-              <SectionHeading
-                eyebrow="Preparation"
-                title="Action items"
-                icon={<ClipboardCheck className="h-4 w-4" aria-hidden="true" />}
-              />
-              <ul className="mt-3 space-y-2">
-                {priorityItems.map((item, index) => (
-                  <li
-                    key={item.label}
-                    className="flex items-start gap-3 rounded-lg border border-saivie-border px-3 py-2.5"
-                  >
-                    <span className="mt-0.5 text-[10px] font-bold text-[#6258ea]">
-                      {index + 1}
-                    </span>
-                    <span className="min-w-0 flex-1 text-xs text-saivie-plum">
-                      {item.label}
-                    </span>
-                    {canAssign && item.action && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="shrink-0 px-2 text-[10px] text-saivie-teal"
-                        disabled={pending}
-                        onClick={() => onAssign(item)}
-                      >
-                        {pending ? "…" : item.button || "Assign"}
-                      </Button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
+              <Button
+                className="mt-3"
+                size="sm"
+                disabled={!canAssign || pending}
+                onClick={onSendCheckIn}
+              >
+                {pending ? "Sending request…" : "Send check-in request"}
+              </Button>
+            </div>
           )}
-        </aside>
+          {priorityItems.length ? (
+            <ul className="mt-4 space-y-2">
+              {priorityItems.map((item) => (
+                <li
+                  key={item.label}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-saivie-border px-3 py-2.5"
+                >
+                  <span className="min-w-0 flex-1 text-xs text-saivie-plum">
+                    {item.label}
+                  </span>
+                  {canAssign && item.action && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => onAssign(item)}
+                    >
+                      {pending ? "Assigning…" : item.button || "Assign"}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              No outstanding care-team tasks are recorded.
+            </p>
+          )}
+          {!canAssign && !onOpenIntake && (
+            <p className="mt-3 text-[10px] text-muted-foreground">
+              This view is read-only. Patient details are not entered by the
+              clinician here.
+            </p>
+          )}
+        </SummaryCard>
       </div>
-    </>
+
+      <section className="rounded-2xl border border-saivie-border bg-white p-4 sm:p-5">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-saivie-plum">
+          <Clock3 className="h-4 w-4 text-saivie-teal" aria-hidden="true" />
+          Visit context
+        </h3>
+        <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-3">
+          <div>
+            <dt className="text-muted-foreground">Next visit</dt>
+            <dd className="mt-1 font-semibold text-saivie-plum">{visitDate}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Visit type</dt>
+            <dd className="mt-1 font-semibold text-saivie-plum">
+              {visitContext.visitType}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Cycle length</dt>
+            <dd className="mt-1 font-semibold text-saivie-plum">
+              {dating.cycleLength}
+            </dd>
+          </div>
+        </dl>
+      </section>
+    </div>
   );
 }

@@ -152,7 +152,7 @@ test("current pregnancy pre-visit shows the requested clinical baseline fields",
   assert.match(html, /Reduced fetal movement/);
   assert.match(html, /Past medical history/);
   assert.match(html, /Hypothyroidism/);
-  assert.match(html, /Surgical history/);
+  assert.match(html, /Past surgical history/);
   assert.match(html, /Previous LSCS/);
 });
 test("saved tabs default to current, don't leak older pregnancy values, and show explicit information gaps", () => {
