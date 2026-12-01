@@ -634,7 +634,7 @@ export function ReceptionDashboard({
           </CardContent>
         </Card>
 
-        {!logisticsOnly && <ReferralsCard patients={patients} request={referRequest} onRequestHandled={clearReferRequest} />}
+        <ReferralsCard patients={patients} request={referRequest} onRequestHandled={clearReferRequest} />
 
         <Card className="border-[#e9e1d2] bg-[#fffaf5] shadow-sm" data-testid="card-inventory-alerts">
           <CardHeader className="flex flex-row items-center justify-between pb-2">

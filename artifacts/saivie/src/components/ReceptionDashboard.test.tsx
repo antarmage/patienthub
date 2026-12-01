@@ -38,6 +38,8 @@ for (const logisticsOnly of [true, false]) test(`reception dashboard keeps surve
       assert.ok(html.includes('data-testid="queue-print-summary-11"'));
     }
     assert.ok(html.includes('data-testid="btn-print-summary-11"'));
+    assert.ok(html.includes('data-testid="card-referrals"'));
+    assert.ok(html.includes('data-testid="btn-new-referral"'));
     for (const id of [11, 12, 13, 14]) assert.ok(html.includes(`data-testid="btn-refill-survey-${id}"`));
     for (const id of [15, 16]) assert.ok(!html.includes(`data-testid="btn-refill-survey-${id}"`));
     assert.ok(html.includes("Fill / correct survey"));
