@@ -45,6 +45,8 @@ test("consultation keeps summary and clinical context available across its three
   assert.match(source, /data-testid="consultation-why-banner"/);
   assert.match(source, /aria-label="Consultation journey"/);
   assert.match(source, /grid grid-cols-3 gap-1 border-b/);
+  assert.match(source, /grid-cols-1 items-start gap-4 2xl:grid-cols-\[minmax\(0,1fr\)_280px\]/);
+  assert.match(source, /hidden min-w-0 space-y-3 2xl:block" aria-label="Clinical copilot"/);
   assert.match(source, /label: 'Reason'/);
   assert.match(source, /label: 'Exam'/);
   assert.match(source, /label: 'Assess & plan'/);
