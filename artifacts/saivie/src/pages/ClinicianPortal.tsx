@@ -4859,7 +4859,7 @@ export default function ClinicianPortal() {
                   <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-relaxed">{consultationReason}</p>
                 </div>
                 <div className="mx-auto grid max-w-[1600px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-                  <details className="rounded-lg border border-saivie-border bg-saivie-ivory p-3 lg:hidden">
+                  <details className="rounded-lg border border-saivie-border bg-saivie-ivory p-3 md:hidden">
                     <summary className="cursor-pointer text-xs font-semibold text-saivie-teal">Patient context &amp; vitals</summary>
                     <div className="mt-3 space-y-3">
                       <dl className="grid grid-cols-2 gap-3 text-xs text-saivie-plum">
