@@ -16,7 +16,7 @@ test("patient navigation cannot open the retired detail screen", () => {
   assert.ok(destinations.includes("medicine"));
   assert.ok(destinations.includes("investigations"));
   assert.ok(destinations.includes("surgery"));
-  assert.ok(destinations.every((destination) => ["summary", "consultation", "record", "medicine", "vaccines", "investigations", "surgery", "postop", "genome"].includes(destination)));
+  assert.ok(destinations.every((destination) => ["summary", "consultation", "record", "medicine", "vaccines", "investigations", "surgery", "postop", "genome", "menopause"].includes(destination)));
   assert.doesNotMatch(source, /openRecordSection|ConsultationOrderDialogs/);
 });
 
@@ -37,4 +37,18 @@ test("quick actions open the dedicated tabs and each original layout has one ren
   assert.equal(findByAttribute("id", "patient-investigations").length, 1);
   assert.equal(findByAttribute("data-testid", "patient-medicine-tab").length, 1);
   assert.equal(findByAttribute("data-testid", "patient-investigations-tab").length, 1);
+});
+
+test("consultation keeps summary and clinical context available across its three screens", () => {
+  assert.match(source, /data-testid="patient-file-menu"/);
+  assert.match(source, /data-testid="consultation-context-menu"/);
+  assert.match(source, /data-testid="consultation-why-banner"/);
+  assert.match(source, /aria-label="Consultation journey"/);
+  assert.match(source, /grid grid-cols-3 gap-1 border-b/);
+  assert.match(source, /label: 'Reason'/);
+  assert.match(source, /label: 'Exam'/);
+  assert.match(source, /label: 'Assess & plan'/);
+  assert.ok(source.indexOf(">Summary</button>") < source.indexOf(">Record</button>"));
+  assert.match(source, /Next: Exam/);
+  assert.match(source, /Next: Assess & plan/);
 });

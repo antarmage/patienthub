@@ -448,7 +448,6 @@ export function PregnancyOverview({
     showAllTrail ? appointments : context.appointments,
     showAllTrail ? documents : [],
   );
-  const readiness = Math.max(20, 100 - missing.length * 12);
   const priorityItems = missing.slice(0, 4);
   const patientLmp = typeof patient.lmp === "string" ? patient.lmp : "";
   const episodeLmp = selected?.details.lmp || "";
@@ -541,27 +540,6 @@ export function PregnancyOverview({
       description: "Include obstetric and abdominal surgery",
     },
   ];
-  const confirmFields = [
-    {
-      label: "Age / date of birth",
-      value: baseline.age === null ? "Not recorded" : `${baseline.age} years`,
-    },
-    {
-      label: "Parity / prior outcome",
-      value: obstetricParity || pregnancyParity || "Not recorded",
-    },
-    {
-      label: "Blood group / Rh",
-      value: baseline.bloodGroup || "Not recorded",
-    },
-    {
-      label: "Allergies & medicines",
-      value: [
-        baseline.allergies || "Allergies not recorded",
-        reportedMedicationHistory || "Medicines not recorded",
-      ].join(" · "),
-    },
-  ];
   const datingExplanation = gestation
     ? "Confirm the dating basis, cycle regularity and any prior scan before relying on this estimate."
     : "LMP alone may not establish gestational age. Confirm date certainty, cycle regularity, contraception and any prior scan before dating.";
@@ -598,15 +576,8 @@ export function PregnancyOverview({
       )}
       {(current || !selected) && (
         <PregnancyPreVisit
-          patientName={historyText(patient.name)}
           today={today}
-          arrivalLabel={
-            preVisitAppointment?.date === today && preVisitAppointment.time
-              ? `Appointment · ${String(preVisitAppointment.time)}`
-              : undefined
-          }
           missingCount={missing.length}
-          readiness={readiness}
           pending={assignToReception.isPending}
           canAssign={canEdit}
           dating={{
@@ -625,13 +596,13 @@ export function PregnancyOverview({
             explanation: datingExplanation,
           }}
           intakeFields={intakeFields}
-          confirmFields={confirmFields}
           checkInItems={checkInItems}
           priorityItems={priorityItems}
           investigations={preVisitInvestigations}
           investigationsReady={recordsReady}
           medications={medications || []}
           medicationRecordsAvailable={medications !== undefined}
+          allergies={baseline.allergies || "Not recorded"}
           reportedMedicationHistory={reportedMedicationHistory}
           visitContext={{
             appointmentDate: preVisitAppointment

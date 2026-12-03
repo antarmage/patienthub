@@ -140,7 +140,7 @@ test("missing allergy and vitals artwork waits for ready sources and respects re
 });
 test("current pregnancy pre-visit shows the requested clinical baseline fields", () => {
   const html = render([current]);
-  assert.match(html, /Pregnancy &amp; background details/);
+  assert.match(html, /History/);
   assert.match(html, /Gravida \/ parity/);
   assert.match(html, /G2 P1/);
   assert.match(html, /EDD/);
@@ -150,9 +150,9 @@ test("current pregnancy pre-visit shows the requested clinical baseline fields",
   assert.match(html, /Method of contraception/);
   assert.match(html, /Chief complaint/);
   assert.match(html, /Reduced fetal movement/);
-  assert.match(html, /Past medical history/);
+  assert.match(html, /MEDICAL/);
   assert.match(html, /Hypothyroidism/);
-  assert.match(html, /Past surgical history/);
+  assert.match(html, /SURGICAL/);
   assert.match(html, /Previous LSCS/);
 });
 test("saved tabs default to current, don't leak older pregnancy values, and show explicit information gaps", () => {

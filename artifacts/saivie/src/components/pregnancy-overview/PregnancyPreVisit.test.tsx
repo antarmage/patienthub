@@ -7,11 +7,8 @@ import { PregnancyPreVisit } from "./PregnancyPreVisit";
 function render(canAssign = true, receptionIntake = false) {
   return renderToStaticMarkup(
     <PregnancyPreVisit
-      patientName="Test patient"
       today="2026-11-30"
-      arrivalLabel="Appointment · 11:30 AM"
       missingCount={2}
-      readiness={76}
       pending={false}
       canAssign={canAssign}
       dating={{
@@ -31,7 +28,6 @@ function render(canAssign = true, receptionIntake = false) {
         { label: "Married since", value: "2019" },
         { label: "Method of contraception", value: "Oral pills" },
       ]}
-      confirmFields={[{ label: "Allergies & medicines", value: "Penicillin (rash)" }]}
       checkInItems={["Date of birth", "Allergies"]}
       priorityItems={[
         {
@@ -67,6 +63,7 @@ function render(canAssign = true, receptionIntake = false) {
         },
       ]}
       medicationRecordsAvailable
+      allergies="Penicillin (rash)"
       reportedMedicationHistory="Patient-reported iron supplement"
       onAssign={() => undefined}
       onSendCheckIn={() => undefined}
@@ -84,9 +81,9 @@ test("pre-visit layout shows complaint, brief, investigations, medicines and car
     "Before you walk in",
     "Last investigations",
     "Current medicines",
-    "Pregnancy &amp; background details",
+    "History",
     "Care team",
-    "Appointment · 11:30 AM",
+    "Pregnancy confirmation · Today · 11:30 AM",
     "Haemoglobin",
     "Ferrous sulphate",
     "Send check-in request",

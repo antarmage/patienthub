@@ -34,6 +34,7 @@ import { pregnancySymptomOptions } from "@/lib/consultationSurvey";
 import { VitalsSparklineGrid } from "@/components/VitalsSparklineGrid";
 import { ConsultationVitalsTrends } from "@/components/ConsultationVitalsTrends";
 import { PatientSummaryDashboard } from "@/components/PatientSummaryDashboard";
+import { recordedLabValue } from "@/lib/labReading";
 import { MenopauseCare } from "@/components/MenopauseCare";
 import { DoctorDashboard } from "@/components/DoctorDashboard";
 import { ClinicalPatientList } from "@/components/ClinicalPatientList";
@@ -117,6 +118,7 @@ import {
   Milestone,
   ChevronDown,
   ChevronUp,
+  Flag,
   LogOut,
   Mic,
   MessageCircle,
@@ -177,6 +179,12 @@ const consultationSteps: { id: ConsultationStep; label: string }[] = [
   { id: 'examine', label: 'Examination' },
   { id: 'evidence', label: 'Assessment' },
   { id: 'plan', label: 'Plan' },
+];
+
+const consultationScreens: { id: ConsultationStep; label: string; matches: ConsultationStep[] }[] = [
+  { id: 'reason', label: 'Reason', matches: ['reason', 'explore'] },
+  { id: 'examine', label: 'Exam', matches: ['examine'] },
+  { id: 'evidence', label: 'Assess & plan', matches: ['evidence', 'plan'] },
 ];
 
 
@@ -837,6 +845,15 @@ export default function ClinicianPortal() {
     enabled: !!selectedPatient
   });
   const labResults = labResultsQuery.data || [];
+  const flaggedLabResults = labResults.filter((result: { status?: string }) =>
+    /low|high|abnormal|critical/i.test(result.status || ''),
+  );
+  const activeContextMedications = medications.filter((medication: { status?: string }) =>
+    !medication.status || medication.status.toLowerCase() === 'active',
+  );
+  const activeConsultationScreenIndex = consultationScreens.findIndex((screen) =>
+    screen.matches.includes(consultationStep),
+  );
 
   const weightLogsQuery = useQuery<ClinicianWeightLog[]>({
     queryKey: [`/api/patients/${selectedPatient?.id}/weight-logs`],
@@ -1309,6 +1326,17 @@ export default function ClinicianPortal() {
   const trendWeightLogs = vitalTrends.weight.map((point) => ({ date: point.date, weight: point.value, unit: "kg" }));
 
   const surveyPatient = patients.find((patient: any) => patient.id === selectedPatient?.id) || selectedPatient;
+  const contextAppointmentId = activeAppointment?.id || selectedPatient?.appointmentId;
+  const currentSurveyComplaint = contextAppointmentId != null &&
+    String(surveyPatient?.history?.onboardingAppointmentId) === String(contextAppointmentId)
+    ? surveyPatient?.history?.onboarding?.chiefComplaint
+    : undefined;
+  const consultationReason = [
+    activeAppointment?.chiefComplaint,
+    selectedPatient?.appointmentChiefComplaint,
+    activeAppointment?.reason,
+    currentSurveyComplaint,
+  ].find((value): value is string => typeof value === 'string' && value.trim().length > 0) || 'Not recorded';
   const displayedPatientAge = patientAge(surveyPatient || {}, indiaToday(), [...visitHistory, ...(appointmentHistoryQuery.data || [])]);
   const hpvClinicStatus = useHpvClinicStatuses([selectedPatient?.id]);
   const selectedHpvClinicStatus = hpvClinicStatus(selectedPatient?.id);
@@ -4514,9 +4542,9 @@ export default function ClinicianPortal() {
 
         {/* PATIENT DETAIL VIEW */}
         {activeView === 'patient_detail' && selectedPatient && (
-          <div className={`flex-1 flex flex-col overflow-hidden z-0 relative ${isPatientOverview ? 'lg:pl-[240px]' : ''}`} data-testid="patient-workspace">
+          <div className={`flex-1 flex flex-col overflow-hidden z-0 relative ${isPatientOverview ? 'md:pl-[220px]' : ''}`} data-testid="patient-workspace">
             {isPatientOverview && (
-              <aside className="absolute inset-y-0 left-0 z-20 hidden w-[240px] flex-col overflow-y-auto bg-saivie-teal p-3 text-white lg:flex" data-testid="consultation-patient-rail" aria-label="Patient context">
+              <aside className="absolute inset-y-0 left-0 z-20 hidden w-[220px] flex-col overflow-y-auto bg-saivie-teal p-3 text-white md:flex" data-testid="consultation-patient-rail" aria-label="Patient context">
                 <div className="flex items-start justify-between gap-2 p-2">
                   <Avatar className="h-11 w-11"><AvatarFallback className="bg-saivie-ivory text-sm font-semibold text-saivie-teal">{getInitials(selectedPatient.name)}</AvatarFallback></Avatar>
                   <button type="button" onClick={() => setActiveView('patient_list')} className="text-[11px] font-medium text-white">View all <ArrowUpRight className="inline h-3 w-3" /></button>
@@ -4710,20 +4738,46 @@ export default function ClinicianPortal() {
                 <span className="text-saivie-plum">{selectedPatient.history?.allergies?.length ? selectedPatient.history.allergies.join(', ') : 'No known drug allergies recorded'}</span>
                 <button type="button" onClick={() => setPatientDetailTab('record')} className="ml-auto text-saivie-teal font-semibold hover:text-saivie-teal">View history</button>
               </div>
-              <nav className="flex gap-1 px-5 py-2 border-t border-saivie-border overflow-x-auto" aria-label="Patient workspace sections">
-                <button type="button" aria-current={patientDetailTab === 'summary' ? 'page' : undefined} className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium text-saivie-teal ${patientDetailTab === 'summary' ? 'border-saivie-teal' : 'border-transparent'}`} onClick={() => setPatientDetailTab('summary')}><ClipboardList className="h-3.5 w-3.5" />Summary</button>
-                <button type="button" onClick={() => setPatientDetailTab('consultation')} aria-current={patientDetailTab === 'consultation' ? 'page' : undefined} className={`shrink-0 border-b-2 px-3 py-2 text-xs font-semibold ${patientDetailTab === 'consultation' ? 'border-saivie-teal text-saivie-teal' : 'border-transparent text-saivie-plum'}`}>Consultation</button>
-                {[
-                  { id: 'record' as const, label: 'Record' },
-                  { id: 'medicine' as const, label: 'Medicine' },
-                  ...(menopauseTabAllowed(careMode) ? [{ id: 'menopause' as const, label: 'Menopause' }] : []),
-                  ...(showPregnancyContext ? [{ id: 'vaccines' as const, label: 'Vaccines' }] : []),
-                  { id: 'investigations' as const, label: 'Investigations' },
-                  { id: 'postop' as const, label: 'Post-Op' },
-                  { id: 'genome' as const, label: 'Genome' },
-                ].map((tab) => (
-                  <button key={tab.id} type="button" onClick={() => setPatientDetailTab(tab.id)} aria-current={patientDetailTab === tab.id ? 'page' : undefined} className={`shrink-0 border-b-2 px-3 py-2 text-xs font-semibold ${patientDetailTab === tab.id ? 'border-saivie-teal text-saivie-teal' : 'border-transparent text-saivie-plum'}`}>{tab.label}</button>
-                ))}
+              <nav className="flex flex-wrap items-center gap-2 border-t border-saivie-border px-5 py-2" aria-label="Patient workspace navigation">
+                <details className="group relative" data-testid="patient-file-menu">
+                  <summary className="flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-saivie-border bg-white px-3 text-xs font-semibold text-saivie-plum [&::-webkit-details-marker]:hidden">
+                    Patient file <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="absolute left-0 top-full z-50 mt-1 grid min-w-48 gap-1 rounded-xl border border-saivie-border bg-white p-2 shadow-lg">
+                    <button type="button" aria-current={patientDetailTab === 'summary' ? 'page' : undefined} className="flex items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold text-saivie-teal hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('summary'); event.currentTarget.closest('details')?.removeAttribute('open'); }}><ClipboardList className="h-3.5 w-3.5" />Summary</button>
+                    <button type="button" aria-current={patientDetailTab === 'record' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('record'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Record</button>
+                    <button type="button" aria-current={patientDetailTab === 'medicine' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('medicine'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Medicine</button>
+                    {menopauseTabAllowed(careMode) && <button type="button" aria-current={patientDetailTab === 'menopause' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('menopause'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Menopause</button>}
+                    {showPregnancyContext && <button type="button" aria-current={patientDetailTab === 'vaccines' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('vaccines'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Vaccines</button>}
+                    <button type="button" aria-current={patientDetailTab === 'investigations' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('investigations'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Investigations</button>
+                    <button type="button" aria-current={patientDetailTab === 'surgery' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('surgery'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Surgery planning</button>
+                    <button type="button" aria-current={patientDetailTab === 'postop' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('postop'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Post-Op</button>
+                    <button type="button" aria-current={patientDetailTab === 'genome' ? 'page' : undefined} className="rounded-lg px-3 py-2 text-left text-xs text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('genome'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Genome</button>
+                  </div>
+                </details>
+                {patientDetailTab === 'consultation' && <details className="group relative" data-testid="consultation-context-menu">
+                  <summary className={`flex min-h-9 cursor-pointer list-none items-center gap-2 rounded-lg border px-3 text-xs font-semibold [&::-webkit-details-marker]:hidden ${flaggedLabResults.length ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-saivie-border bg-white text-saivie-plum'}`}>
+                    <Flag className="h-3.5 w-3.5" />Context · {labResultsQuery.isLoading ? 'Loading' : labResultsQuery.isError ? 'Unavailable' : `${flaggedLabResults.length} flagged`} <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="absolute left-0 top-full z-50 mt-1 max-h-[min(70vh,28rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-saivie-border bg-white p-4 text-saivie-plum shadow-lg sm:left-auto sm:right-0">
+                    <section>
+                      <h3 className="text-xs font-semibold text-saivie-teal">Flagged results</h3>
+                      {labResultsQuery.isLoading ? <p role="status" className="mt-2 text-xs">Loading results…</p>
+                        : labResultsQuery.isError ? <p role="alert" className="mt-2 text-xs text-rose-700">Could not load results. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>
+                          : flaggedLabResults.length ? <ul className="mt-2 space-y-2">{flaggedLabResults.map((result: { id: number; testName?: string; date?: string; value?: number | null; unit?: string | null; results?: unknown; status?: string }) => <li key={result.id} className="rounded-lg bg-rose-50 p-2 text-xs"><p className="font-semibold">{result.testName || 'Lab result'} · {result.status}</p><p className="mt-1">{recordedLabValue(result) || 'Value not recorded'}{result.date ? ` · ${result.date}` : ''}</p></li>)}</ul>
+                            : <p className="mt-2 text-xs">No results with recorded abnormal flags.</p>}
+                      <button type="button" className="mt-2 text-xs font-medium text-saivie-teal underline" onClick={(event) => { setPatientDetailTab('investigations'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Review investigations</button>
+                    </section>
+                    <section className="mt-4 border-t border-saivie-border pt-3">
+                      <h3 className="text-xs font-semibold text-saivie-teal">Active medicines</h3>
+                      {medicationsQuery.isLoading ? <p role="status" className="mt-2 text-xs">Loading medicines…</p>
+                        : medicationsQuery.isError ? <p role="alert" className="mt-2 text-xs text-rose-700">Could not load medicines. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>
+                          : activeContextMedications.length ? <ul className="mt-2 space-y-2">{activeContextMedications.map((medication: { id: number; name: string; dose?: string; frequency?: string }) => <li key={medication.id} className="text-xs">{[medication.name, medication.dose, medication.frequency].filter(Boolean).join(' · ')}</li>)}</ul>
+                            : <p className="mt-2 text-xs">No active medicines recorded.</p>}
+                      <button type="button" className="mt-2 text-xs font-medium text-saivie-teal underline" onClick={(event) => { setPatientDetailTab('medicine'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Open medicines</button>
+                    </section>
+                  </div>
+                </details>}
               </nav>
             </header>
 
@@ -4800,6 +4854,10 @@ export default function ClinicianPortal() {
             {patientDetailTab === 'consultation' && (
               <>
               <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3">
+                <div className="sticky top-0 z-10 mx-auto mb-3 max-w-[1600px] rounded-xl bg-[#5B3FD0] px-4 py-3 text-white shadow-sm" data-testid="consultation-why-banner">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">Why is she here?</p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-relaxed">{consultationReason}</p>
+                </div>
                 <div className="mx-auto grid max-w-[1600px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
                   <details className="rounded-lg border border-saivie-border bg-saivie-ivory p-3 lg:hidden">
                     <summary className="cursor-pointer text-xs font-semibold text-saivie-teal">Patient context &amp; vitals</summary>
@@ -4819,18 +4877,18 @@ export default function ClinicianPortal() {
 
                   {/* COLUMN 2: CLINICAL WORKSPACE & SPECIALTY CANVAS */}
                   <section className="min-w-0 rounded-lg border border-saivie-border bg-saivie-ivory shadow-sm">
-                    <nav className="grid grid-cols-5 gap-1 border-b border-saivie-border px-3 pt-2" aria-label="Consultation journey">
-                      {consultationSteps.map((step, index) => (
+                    <nav className="grid grid-cols-3 gap-1 border-b border-saivie-border px-3 pt-2" aria-label="Consultation journey">
+                      {consultationScreens.map((screen, index) => (
                         <button
-                          key={step.id}
+                          key={screen.id}
                           type="button"
-                          onClick={() => setConsultationStep(step.id)}
-                          aria-current={consultationStep === step.id ? 'step' : undefined}
-                          className={`flex flex-col items-center justify-center gap-1 border-b-2 px-1 py-2 text-[9px] font-semibold transition-colors sm:flex-row sm:justify-start sm:text-[10px] xl:gap-2 xl:px-2 ${consultationStep === step.id ? 'border-saivie-teal text-saivie-teal' : 'border-transparent text-saivie-plum hover:text-saivie-plum'}`}
-                          data-testid={`consultation-step-${step.id}`}
+                          onClick={() => setConsultationStep(screen.id)}
+                          aria-current={activeConsultationScreenIndex === index ? 'step' : undefined}
+                          className={`flex flex-col items-center justify-center gap-1 border-b-2 px-1 py-2 text-[9px] font-semibold transition-colors sm:flex-row sm:justify-center sm:text-[10px] xl:gap-2 xl:px-2 ${activeConsultationScreenIndex === index ? 'border-saivie-teal text-saivie-teal' : 'border-transparent text-saivie-plum hover:text-saivie-plum'}`}
+                          data-testid={`consultation-screen-${screen.id}`}
                         >
-                          <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] ${consultationStep === step.id ? 'bg-saivie-teal text-white' : 'bg-saivie-sage text-saivie-plum'}`}>{index + 1}</span>
-                          {step.label}
+                          <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] ${activeConsultationScreenIndex === index ? 'bg-saivie-teal text-white' : 'bg-saivie-sage text-saivie-plum'}`}>{index + 1}</span>
+                          {screen.label}
                         </button>
                       ))}
                     </nav>
@@ -4840,13 +4898,11 @@ export default function ClinicianPortal() {
                         <div>
                           <h3 className="flex items-center gap-2 text-sm font-semibold text-saivie-teal">
                             <ClipboardList className="h-4 w-4" />
-                            {consultationStep === 'reason' ? (isFollowUpVisit ? 'Follow-up' : 'Presenting concern') :
-                             consultationStep === 'explore' ? 'History' :
-                             consultationStep === 'examine' ? 'Examination' :
-                             consultationStep === 'evidence' ? 'Assessment & evidence' : 'Plan'}
+                            {activeConsultationScreenIndex === 0 ? (isFollowUpVisit ? 'Follow-up' : 'Reason') :
+                             activeConsultationScreenIndex === 1 ? 'Exam' : 'Assess & plan'}
                           </h3>
                         </div>
-                        {consultationStep === 'reason' && (
+                        {activeConsultationScreenIndex === 0 && (
                           <Button type="button" variant="outline" size="sm" onClick={toggleVoiceCapture} disabled={isTranscribing} className={`${isRecording ? 'border-rose-300 text-rose-700 bg-rose-50' : ''}`} data-testid="button-consultation-dictate">
                             <Mic className="mr-1.5 h-3.5 w-3.5" />{isRecording ? 'Stop' : isTranscribing ? 'Transcribing…' : 'Dictate'}
                           </Button>
@@ -4854,7 +4910,7 @@ export default function ClinicianPortal() {
                       </div>
 
                       <div className="min-h-[280px] p-4 sm:px-5">
-                        {consultationStep === 'reason' && (
+                        {activeConsultationScreenIndex === 0 && (
                           <div className="space-y-5">
                             <div data-testid="consultation-concern-options">
                               <p className="mb-2 text-xs font-semibold text-saivie-plum">Concern {consultationEdits.paths === undefined && <span className="ml-1 font-normal text-saivie-teal">{consultationSurvey.directions.length > 0 ? (showPregnancyContext ? '· survey + pregnancy context' : '· from survey') : showPregnancyContext ? '· pregnancy context' : ''}</span>}</p>
@@ -4942,7 +4998,7 @@ export default function ClinicianPortal() {
                           </div>
                         )}
 
-                        {consultationStep === 'explore' && (
+                        {activeConsultationScreenIndex === 0 && (
                           <div className="space-y-3" data-testid="consultation-survey-review">
                             {showPregnancyContext && <ConceptionHistory key={consultationSurveyKey} patientId={selectedPatient.id}
                               history={surveyPatient?.history} lmp={selectedPatient.lmp} appointmentId={activeAppointment?.id || selectedPatient.appointmentId} />}
@@ -5005,14 +5061,14 @@ export default function ClinicianPortal() {
                           </div>
                         )}
 
-                        <div className={consultationStep === 'evidence' ? "space-y-3" : "hidden"}>
+                        <div className={activeConsultationScreenIndex === 2 ? "space-y-3" : "hidden"}>
                           <IcdDiagnosisEditor key={diagnosisKey} items={selectedDiagnoses}
                             onChange={(items) => setIcdEdits({ key: diagnosisKey, items })}
                             loading={diagnosisHistoryQuery.isLoading}
                             error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}
                             retry={() => { void diagnosisHistoryQuery.refetch(); }} />
                         </div>
-                        {consultationStep === 'evidence' && (
+                        {activeConsultationScreenIndex === 2 && (
                           <ConsultationAssessment key={consultationSurveyKey} draft={assessmentDraft}
                             onChange={(draft) => setAssessmentEdits({ key: consultationSurveyKey, draft })}
                             facts={evidenceFacts}
@@ -5024,7 +5080,7 @@ export default function ClinicianPortal() {
                             missing={assessmentMissing} />
                         )}
 
-                        {consultationStep === 'plan' && (
+                        {activeConsultationScreenIndex === 2 && (
                           <div className="space-y-4">
                             <section className="rounded-xl border border-saivie-border p-3" data-testid="consultation-plan-orders">
                               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
@@ -5058,11 +5114,9 @@ export default function ClinicianPortal() {
                       </div>
 
                       <div className="flex items-center justify-between gap-2 border-t border-saivie-border px-4 py-2">
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setConsultationStep(consultationSteps[Math.max(0, consultationSteps.findIndex((step) => step.id === consultationStep) - 1)].id)} disabled={consultationStep === 'reason'}>Back</Button>
-                        <Button type="button" size="sm" onClick={() => setConsultationStep(consultationSteps[Math.min(consultationSteps.length - 1, consultationSteps.findIndex((step) => step.id === consultationStep) + 1)].id)} disabled={consultationStep === 'plan'}>
-                          {consultationStep === 'reason' ? 'Survey' :
-                           consultationStep === 'explore' ? 'Examination' :
-                           consultationStep === 'examine' ? 'Evidence' : 'Plan'} <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setConsultationStep(consultationScreens[Math.max(0, activeConsultationScreenIndex - 1)].id)} disabled={activeConsultationScreenIndex === 0}>Back</Button>
+                        <Button type="button" size="sm" onClick={() => setConsultationStep(consultationScreens[Math.min(consultationScreens.length - 1, activeConsultationScreenIndex + 1)].id)} disabled={activeConsultationScreenIndex === consultationScreens.length - 1}>
+                          {activeConsultationScreenIndex === 0 ? 'Next: Exam' : 'Next: Assess & plan'} <ChevronRight className="ml-1 h-3.5 w-3.5" />
                         </Button>
                       </div>
                       <div id="consultation-vitals-trends" className="border-t border-saivie-border bg-saivie-surface-muted/30 p-3">

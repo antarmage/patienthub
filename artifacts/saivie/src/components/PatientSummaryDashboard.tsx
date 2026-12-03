@@ -45,8 +45,8 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
   const checkIn = summaryRecord(checkInVitals);
   const recordsReady = sources.every((source) => !source.loading && !source.failed);
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "Not recorded" : "Not recorded";
-  if (pregnancy && pregnancyData) return <div className="relative z-0 min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5" data-testid="patient-summary-dashboard">
-    <div className="mx-auto max-w-[1500px] space-y-4">
+  if (pregnancy && pregnancyData) return <div className="relative z-0 min-h-0 flex-1 overflow-y-auto bg-[#FAF9FD] px-4 py-5 text-[#1E1B3A] sm:px-7 sm:py-7 lg:px-10 lg:pt-7 lg:pb-16" data-testid="patient-summary-dashboard" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}>
+    <div className="mx-auto max-w-[1560px] space-y-5">
       {sources.filter((source) => source.loading || source.failed).map((source) => <p key={source.label} role={source.failed ? "alert" : "status"} className="rounded-lg border p-3 text-sm">
         {source.failed ? `${source.label} unavailable; summary may be incomplete.` : `Loading ${source.label}...`}
         {source.failed && <Button variant="link" onClick={source.retry}>Retry {source.label}</Button>}</p>)}
