@@ -187,6 +187,13 @@ const consultationScreens: { id: ConsultationStep; label: string; matches: Consu
   { id: 'evidence', label: 'Assess & plan', matches: ['evidence', 'plan'] },
 ];
 
+function displayHistoryValue(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value)) return value.map(displayHistoryValue).filter(Boolean).join(', ');
+  return '';
+}
+
 
 import medicalDashboardBg from "../assets/images/medical-dashboard-bg.png";
 import pregnancyGrowthBg from "../assets/images/pregnancy-growth-bg.png";
@@ -507,6 +514,12 @@ export default function ClinicianPortal() {
   const [soapSubjectiveDraft, setSoapSubjectiveDraft] = useState("");
   const [pregnancySymptomSelections, setPregnancySymptomSelections] = useState<string[]>([]);
   const [pregnancySymptomDetails, setPregnancySymptomDetails] = useState("");
+  const [reasonDuration, setReasonDuration] = useState("");
+  const [selectedReasonRedFlags, setSelectedReasonRedFlags] = useState<string[]>([]);
+  const [noReasonRedFlags, setNoReasonRedFlags] = useState(false);
+  const [reasonConfirmed, setReasonConfirmed] = useState(false);
+  const [historyConfirmed, setHistoryConfirmed] = useState(false);
+  const seededReasonKeyRef = React.useRef<string | null>(null);
   const [treatmentResponseDraft, setTreatmentResponseDraft] = useState('');
   const [objectiveEdits, setObjectiveEdits] = useState<{ key: string; value: string } | null>(null);
   const [obstetricEdits, setObstetricEdits] = useState<{ key: string; value: ObstetricExam } | null>(null);
@@ -1337,6 +1350,16 @@ export default function ClinicianPortal() {
     activeAppointment?.reason,
     currentSurveyComplaint,
   ].find((value): value is string => typeof value === 'string' && value.trim().length > 0) || 'Not recorded';
+  const recordHistory = surveyPatient?.history || {};
+  const recordedGravida = displayHistoryValue(recordHistory.obstetric?.gravida);
+  const recordedParity = displayHistoryValue(recordHistory.obstetric?.parity);
+  const reasonHistorySummary = [
+    [recordedGravida, recordedParity && !recordedGravida.includes(recordedParity) ? recordedParity : ''].filter(Boolean).join(' '),
+    displayHistoryValue(recordHistory.surgical || recordHistory.obstetric?.surgicalHistory).replace(/^/u, 'Surgical: '),
+    displayHistoryValue(recordHistory.medical).replace(/^/u, 'Medical: '),
+    displayHistoryValue(recordHistory.drug).replace(/^/u, 'Medicines: '),
+    displayHistoryValue(recordHistory.allergies).replace(/^/u, 'Allergies: '),
+  ].filter((value) => !/^(?:Surgical|Medical|Medicines|Allergies):\s*$/.test(value)).join(' · ');
   const displayedPatientAge = patientAge(surveyPatient || {}, indiaToday(), [...visitHistory, ...(appointmentHistoryQuery.data || [])]);
   const hpvClinicStatus = useHpvClinicStatuses([selectedPatient?.id]);
   const selectedHpvClinicStatus = hpvClinicStatus(selectedPatient?.id);
@@ -1346,6 +1369,12 @@ export default function ClinicianPortal() {
   );
   const consultationSurveyKey = `${selectedPatient?.id ?? ''}:${activeAppointment?.id || (selectedPatient as any)?.appointmentId || ''}`;
   const consultationAppointmentId = activeAppointment?.id || selectedPatient?.appointmentId;
+  useEffect(() => {
+    if (patientDetailTab !== 'consultation' || !selectedPatient || consultationReason === 'Not recorded') return;
+    if (seededReasonKeyRef.current === consultationSurveyKey) return;
+    seededReasonKeyRef.current = consultationSurveyKey;
+    setSoapSubjectiveDraft((current) => current.trim() ? current : consultationReason);
+  }, [patientDetailTab, selectedPatient?.id, consultationReason, consultationSurveyKey]);
   const assessmentVisit = currentEncounterVisit || visitHistory.find(
     (visit: { id: number; appointmentId?: number }) => visit.id === savedEncounterId.current ||
       (consultationAppointmentId && String(visit.appointmentId) === String(consultationAppointmentId)),
@@ -1358,6 +1387,13 @@ export default function ClinicianPortal() {
   const selectedDirections = effectiveSurvey.directions;
   const guidedAnswers = effectiveSurvey.answers;
   const visibleDirections = [...new Set(selectedPaths.flatMap((path) => consultationDirectionsByPath[path] || []))];
+  const reasonDurationOptions = ['Today', 'Few days', '1 week', '2 weeks', '1 month+'];
+  const reasonRedFlagOptions = showPregnancyContext
+    ? ['Headache / blurred vision', 'Bleeding / leaking', 'Less fetal movement', 'Contractions']
+    : ['Severe pain', 'Heavy bleeding', 'Fever', 'Fainting'];
+  const reasonSymptomOptions = showPregnancyContext
+    ? [...new Set([...pregnancySymptomOptions(pregnancyContext?.weeks ?? null), 'Tiredness', 'Swelling', 'Breathlessness', 'Palpitations'])]
+    : ['Pelvic pain', 'Bleeding', 'Discharge', 'Tiredness', 'Nausea', 'Other'];
   const historyDraft = consultationHistory(effectiveSurvey);
   const historyDirty = JSON.stringify(historyDraft) !== JSON.stringify(consultationHistory(effectiveConsultationSurvey(
     consultationSurvey, { answers: {} }, showPregnancyContext ? ['Pregnancy-related concern'] : [], savedHistory,
@@ -1647,6 +1683,13 @@ export default function ClinicianPortal() {
     // Reset voice SOAP drafts when switching patients
     setSoapTranscript(null);
     setSoapSubjectiveDraft("");
+    setPregnancySymptomSelections([]);
+    setPregnancySymptomDetails("");
+    setReasonDuration("");
+    setSelectedReasonRedFlags([]);
+    setNoReasonRedFlags(false);
+    setReasonConfirmed(false);
+    setHistoryConfirmed(false);
     setTreatmentResponseDraft('');
     setObjectiveEdits(null);
     setObstetricEdits(null);
@@ -1774,6 +1817,41 @@ export default function ClinicianPortal() {
     const responseSection = `Follow-up treatment response:\n${treatmentResponseDraft.trim()}`;
     setSoapSubjectiveDraft((current) => [current.trim(), responseSection].filter(Boolean).join('\n\n'));
     setTreatmentResponseDraft('');
+  };
+
+  const updateReasonNoteSection = (section: string, value: string) => {
+    const marker = `${section}:`;
+    setSoapSubjectiveDraft((current) => {
+      const existing = current.split('\n').filter((line) => !line.startsWith(marker)).join('\n').trim();
+      return [existing, value.trim() ? `${marker} ${value.trim()}` : ''].filter(Boolean).join('\n');
+    });
+  };
+
+  const toggleReasonFlag = (flag: string) => {
+    const next = selectedReasonRedFlags.includes(flag)
+      ? selectedReasonRedFlags.filter((item) => item !== flag)
+      : [...selectedReasonRedFlags, flag];
+    setSelectedReasonRedFlags(next);
+    setNoReasonRedFlags(false);
+    updateReasonNoteSection('Red flags selected', next.join(', '));
+  };
+
+  const chooseNoReasonFlags = () => {
+    const next = !noReasonRedFlags;
+    setNoReasonRedFlags(next);
+    setSelectedReasonRedFlags([]);
+    updateReasonNoteSection('Red flags selected', next ? 'None of these' : '');
+  };
+
+  const toggleReasonSymptom = (symptom: string) => {
+    const next = pregnancySymptomSelections.includes(symptom)
+      ? pregnancySymptomSelections.filter((item) => item !== symptom)
+      : [...pregnancySymptomSelections, symptom];
+    setPregnancySymptomSelections(next);
+    updateReasonNoteSection(
+      'Symptoms selected',
+      [next.join(', '), pregnancySymptomDetails.trim() ? `Details: ${pregnancySymptomDetails.trim()}` : ''].filter(Boolean).join(' · '),
+    );
   };
 
   const diagnosisHistoryQuery = usePatientDiagnoses(selectedPatient?.id ?? null);
@@ -4854,10 +4932,10 @@ export default function ClinicianPortal() {
             {patientDetailTab === 'consultation' && (
               <>
               <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3">
-                <div className="sticky top-0 z-10 mx-auto mb-3 max-w-[1600px] rounded-xl bg-[#5B3FD0] px-4 py-3 text-white shadow-sm" data-testid="consultation-why-banner">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">Why is she here?</p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-relaxed">{consultationReason}</p>
-                </div>
+                  {activeConsultationScreenIndex !== 0 && <div className="sticky top-0 z-10 mx-auto mb-3 max-w-[1600px] rounded-xl bg-[#5B3FD0] px-4 py-3 text-white shadow-sm" data-testid="consultation-why-banner">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">Why is she here?</p>
+                    <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-relaxed">{consultationReason}</p>
+                  </div>}
                 <div className="mx-auto grid max-w-[1600px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
                   <details className="rounded-lg border border-saivie-border bg-saivie-ivory p-3 md:hidden">
                     <summary className="cursor-pointer text-xs font-semibold text-saivie-teal">Patient context &amp; vitals</summary>
@@ -4893,7 +4971,7 @@ export default function ClinicianPortal() {
                       ))}
                     </nav>
 
-                    <div className="overflow-hidden">
+                    <div className="min-w-0">
                       <div className="flex items-center justify-between gap-3 px-4 pb-2 pt-5 sm:px-5">
                         <div>
                           <h3 className="flex items-center gap-2 text-sm font-semibold text-saivie-teal">
@@ -4911,63 +4989,113 @@ export default function ClinicianPortal() {
 
                       <div className="min-h-[280px] p-4 sm:px-5">
                         {activeConsultationScreenIndex === 0 && (
-                          <div className="space-y-5">
-                            <div data-testid="consultation-concern-options">
-                              <p className="mb-2 text-xs font-semibold text-saivie-plum">Concern {consultationEdits.paths === undefined && <span className="ml-1 font-normal text-saivie-teal">{consultationSurvey.directions.length > 0 ? (showPregnancyContext ? '· survey + pregnancy context' : '· from survey') : showPregnancyContext ? '· pregnancy context' : ''}</span>}</p>
-                              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                                {consultationPaths.map((path) => {
-                                  const selected = selectedPaths.includes(path);
-                                  return <button key={path} type="button" aria-pressed={selected} onClick={() => setConsultationEdits((edits) => toggleConsultationPath(effectiveSurvey, edits, path))}
-                                    className={`flex min-h-[40px] items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-left text-[11px] font-medium ${selected ? 'border-saivie-teal bg-saivie-teal text-white' : 'border-saivie-border bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}
-                                    data-testid={`consultation-path-${path.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
-                                    <span className="flex-1">{path}</span>{selected && <Check className="h-3.5 w-3.5 shrink-0" />}
-                                  </button>;
-                                })}
+                          <div className="space-y-4" data-testid="consultation-reason-screen">
+                            <div className="flex flex-wrap items-end justify-between gap-2">
+                              <div>
+                                <h2 className="text-lg font-semibold text-saivie-plum">Why is she here?</h2>
+                                <p className="mt-1 text-xs text-saivie-plum">Prefilled from booking. Confirm or change.</p>
                               </div>
                             </div>
-                            {showPregnancyContext && (
-                              <div className="rounded-lg border border-saivie-border bg-saivie-surface-muted/40 p-3" data-testid="pregnancy-chief-complaint-options">
-                                <div className="flex items-center justify-between gap-2">
-                                  <p className="text-xs font-semibold text-saivie-plum">Pregnancy symptoms · tap to add</p>
-                                  {pregnancyContext && <span className="text-[10px] text-saivie-teal">Trimester {pregnancyContext.trimester.replace(/[^0-9]/g, '') || '—'}</span>}
-                                </div>
-                                <div className="mt-2 flex flex-wrap gap-1.5">
-                                  {pregnancySymptomOptions(pregnancyContext?.weeks ?? null).map((symptom) => {
-                                    const selected = pregnancySymptomSelections.includes(symptom);
-                                    return (
-                                      <button key={symptom} type="button" aria-pressed={selected}
-                                        className={`rounded-full border px-2.5 py-1.5 text-[11px] font-medium ${selected ? 'border-saivie-teal bg-saivie-teal text-white' : 'border-saivie-border bg-saivie-ivory text-saivie-plum'}`}
-                                        onClick={() => setPregnancySymptomSelections((current) =>
-                                          selected ? current.filter((item) => item !== symptom) : [...current, symptom])}>
-                                        {selected && <Check className="mr-1 inline h-3 w-3" />}{symptom}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                                {(pregnancySymptomSelections.includes('Vomiting') || pregnancySymptomSelections.includes('Bleeding P/V') || pregnancySymptomSelections.includes('Spotting P/V') || pregnancySymptomSelections.includes('Pain abdomen')) && (
-                                  <Input value={pregnancySymptomDetails} onChange={(event) => setPregnancySymptomDetails(event.target.value)}
-                                    placeholder="Since when and frequency, e.g. vomiting for 2 days, 4 times/day"
-                                    className="mt-2 h-9 text-xs" data-testid="input-pregnancy-symptom-details" />
-                                )}
-                                <Button type="button" variant="outline" size="sm" className="mt-2 h-8 text-[10px]"
-                                  disabled={!pregnancySymptomSelections.length}
-                                  onClick={() => {
-                                    const summary = [
-                                      `Pregnancy symptoms: ${pregnancySymptomSelections.join(', ')}`,
-                                      pregnancySymptomDetails.trim(),
-                                    ].filter(Boolean).join('\n');
-                                    setSoapSubjectiveDraft((current) => [current.trim(), summary].filter(Boolean).join('\n'));
-                                  }}>
-                                  <Plus className="mr-1 h-3 w-3" />Add to chief complaint
+                            <section className="sticky top-0 z-10 rounded-2xl bg-[#5B3FD0] p-4 text-white shadow-sm sm:p-5" data-testid="consultation-reason-entry">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
+                                  Chief complaint · {activeAppointment?.chiefComplaint || activeAppointment?.reason || selectedPatient.appointmentChiefComplaint ? 'from booking' : 'from patient file'}
+                                </p>
+                                <Button type="button" variant="outline" aria-pressed={reasonConfirmed}
+                                  className={`h-9 rounded-xl border-white/50 px-4 font-semibold ${reasonConfirmed ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-800' : 'bg-white text-[#4D35B8] hover:bg-white/90 hover:text-[#4D35B8]'}`}
+                                  onClick={() => setReasonConfirmed(true)}>
+                                  <Check className="mr-1.5 h-4 w-4" />Looks right
                                 </Button>
                               </div>
-                            )}
-                            {(activeAppointment?.chiefComplaint || selectedPatient.appointmentChiefComplaint || activeAppointment?.reason) && (
-                              <div className="rounded-lg border border-saivie-border bg-saivie-surface-muted/50 p-3">
-                                <p className="flex items-center gap-1.5 text-xs font-semibold text-saivie-teal"><MessageSquare className="h-3.5 w-3.5" />Patient-reported concern</p>
-                                <p className="mt-2 text-xs leading-relaxed text-saivie-plum">{activeAppointment?.chiefComplaint || selectedPatient.appointmentChiefComplaint || activeAppointment?.reason}</p>
+                              <label htmlFor="consultation-first-impression" className="sr-only">Chief complaint</label>
+                              <Textarea
+                                id="consultation-first-impression"
+                                value={soapSubjectiveDraft}
+                                onChange={(event) => { setSoapSubjectiveDraft(event.target.value); setReasonConfirmed(false); }}
+                                placeholder="Enter the reason for today’s visit"
+                                className="mt-3 min-h-[58px] resize-y rounded-xl border-white/35 bg-white/10 text-base font-medium text-white placeholder:text-white/65 focus-visible:ring-white"
+                                data-testid="input-consultation-first-impression"
+                              />
+                              {soapTranscript && <p className="mt-2 text-xs text-white/80">Dictation draft</p>}
+                              <div className="mt-4 flex flex-wrap items-center gap-2">
+                                <span className="mr-1 text-[11px] text-white/80">How long?</span>
+                                {reasonDurationOptions.map((duration) => (
+                                  <button key={duration} type="button" aria-pressed={reasonDuration === duration}
+                                    onClick={() => {
+                                      const next = reasonDuration === duration ? '' : duration;
+                                      setReasonDuration(next);
+                                      updateReasonNoteSection('Duration', next);
+                                    }}
+                                    className={`min-h-9 rounded-xl border px-3 text-xs font-semibold transition-colors ${reasonDuration === duration ? 'border-white bg-white text-[#4D35B8]' : 'border-white/40 bg-transparent text-white hover:bg-white/10'}`}>
+                                    {duration}{reasonDuration === duration && <Check className="ml-1 inline h-3 w-3" />}
+                                  </button>
+                                ))}
                               </div>
-                            )}
+                            </section>
+
+                            <div className="grid items-start gap-3 lg:grid-cols-2">
+                              <section className="rounded-2xl border border-saivie-border bg-white p-4" data-testid="consultation-red-flags">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <h3 className="text-xs font-semibold text-saivie-plum">Any red flags?</h3>
+                                  <button type="button" aria-pressed={noReasonRedFlags} onClick={chooseNoReasonFlags}
+                                    className={`min-h-9 rounded-xl px-3 text-xs font-semibold ${noReasonRedFlags ? 'bg-emerald-100 text-emerald-800' : 'border border-saivie-border bg-white text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                    <Check className="mr-1 inline h-3.5 w-3.5" />None of these
+                                  </button>
+                                </div>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  {reasonRedFlagOptions.map((flag) => {
+                                    const selected = selectedReasonRedFlags.includes(flag);
+                                    return <button key={flag} type="button" aria-pressed={selected} onClick={() => toggleReasonFlag(flag)}
+                                      className={`min-h-9 rounded-xl border px-3 text-xs font-medium ${selected ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-[#E8E4F3] bg-white text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{flag}
+                                    </button>;
+                                  })}
+                                </div>
+                              </section>
+
+                              <section className="rounded-2xl border border-saivie-border bg-white p-4" data-testid="consultation-other-symptoms">
+                                <h3 className="text-xs font-semibold text-saivie-plum">Other symptoms · tap to add</h3>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  {reasonSymptomOptions.map((symptom) => {
+                                    const selected = pregnancySymptomSelections.includes(symptom);
+                                    return <button key={symptom} type="button" aria-pressed={selected} onClick={() => toggleReasonSymptom(symptom)}
+                                      className={`min-h-9 rounded-xl border px-3 text-xs font-medium ${selected ? 'border-[#8A72E8] bg-[#F0ECFF] text-[#4D35B8]' : 'border-[#E8E4F3] bg-white text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{symptom}
+                                    </button>;
+                                  })}
+                                </div>
+                                {pregnancySymptomSelections.some((symptom) => ['Vomiting', 'Bleeding P/V', 'Spotting P/V', 'Pain abdomen'].includes(symptom)) && (
+                                  <Input value={pregnancySymptomDetails} onChange={(event) => {
+                                    const value = event.target.value;
+                                    setPregnancySymptomDetails(value);
+                                    updateReasonNoteSection('Symptoms selected', [pregnancySymptomSelections.join(', '), value.trim() ? `Details: ${value.trim()}` : ''].filter(Boolean).join(' · '));
+                                  }}
+                                    placeholder="Since when and how often?"
+                                    className="mt-3 h-10 text-xs" data-testid="input-pregnancy-symptom-details" />
+                                )}
+                                <p className="mt-3 text-[10px] text-saivie-plum">Selected symptoms are added to the visit note.</p>
+                              </section>
+                            </div>
+
+                            <section className="rounded-2xl border border-saivie-border bg-white p-4" data-testid="consultation-history-summary">
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-saivie-plum">History · from record</p>
+                                  <p className="mt-1 text-sm font-medium leading-relaxed text-saivie-plum">
+                                    {reasonHistorySummary || 'No medical or surgical history recorded.'}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 gap-2">
+                                  <Button type="button" variant="outline" size="sm" className="h-9 rounded-xl" onClick={() => setPregnancyProfileOpen(true)}>Edit</Button>
+                                  <Button type="button" size="sm" aria-pressed={historyConfirmed}
+                                    className={`h-9 rounded-xl ${historyConfirmed ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+                                    onClick={() => setHistoryConfirmed((confirmed) => !confirmed)}>
+                                    <Check className="mr-1 h-3.5 w-3.5" />{historyConfirmed ? 'Confirmed' : 'Correct'}
+                                  </Button>
+                                </div>
+                              </div>
+                            </section>
+
                             {isFollowUpVisit && previousVisit && (
                               <div className="rounded-md border border-saivie-border bg-saivie-ivory p-3" data-testid="follow-up-context">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -4983,25 +5111,18 @@ export default function ClinicianPortal() {
                                 <Button type="button" variant="outline" size="sm" className="mt-2 h-8 text-[10px]" disabled={!treatmentResponseDraft.trim()} onClick={addFollowUpResponseToNote} data-testid="button-add-treatment-response">Add reviewed response to today’s note</Button>
                               </div>
                             )}
-                            <div>
-                              <label htmlFor="consultation-first-impression" className="text-sm font-semibold text-saivie-plum">Chief complaint</label>
-                              <Textarea
-                                id="consultation-first-impression"
-                                value={soapSubjectiveDraft}
-                                onChange={(event) => setSoapSubjectiveDraft(event.target.value)}
-                                placeholder="Concern and history"
-                                className="mt-2 min-h-[96px] border-saivie-border text-sm"
-                                data-testid="input-consultation-first-impression"
-                              />
-                              {soapTranscript && <p className="mt-2 text-xs text-emerald-700">Dictation draft</p>}
-                            </div>
                           </div>
                         )}
 
                         {activeConsultationScreenIndex === 0 && (
-                          <div className="space-y-3" data-testid="consultation-survey-review">
-                            {showPregnancyContext && <ConceptionHistory key={consultationSurveyKey} patientId={selectedPatient.id}
-                              history={surveyPatient?.history} lmp={selectedPatient.lmp} appointmentId={activeAppointment?.id || selectedPatient.appointmentId} />}
+                          <details className="rounded-2xl border border-saivie-border bg-white" data-testid="consultation-survey-review">
+                            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-semibold text-saivie-plum [&::-webkit-details-marker]:hidden">
+                              <span>Review patient survey and visit focus</span>
+                              <span className="font-normal text-saivie-teal">{selectedDirections.length} topics · {answeredGuidedQuestionCount} answered</span>
+                            </summary>
+                            <div className="space-y-3 border-t border-saivie-border p-4">
+                              {showPregnancyContext && <ConceptionHistory key={consultationSurveyKey} patientId={selectedPatient.id}
+                                history={surveyPatient?.history} lmp={selectedPatient.lmp} appointmentId={activeAppointment?.id || selectedPatient.appointmentId} />}
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-xs font-semibold text-saivie-plum">Possible directions <span className="font-normal text-saivie-plum/70">· max {MAX_CONSULTATION_DIRECTIONS}</span></span>
                               <span className="text-xs text-saivie-plum">{answeredGuidedQuestionCount}/{guidedQuestions.length} answered</span>
@@ -5036,7 +5157,8 @@ export default function ClinicianPortal() {
                             )}
                             <p className="text-xs text-saivie-plum">These answers are saved with this visit when you click Save note.</p>
                             <Button type="button" size="sm" variant="outline" disabled={!answeredGuidedQuestionCount} onClick={addReviewedAnswersToNote}>Add answers to chief complaint</Button>
-                          </div>
+                            </div>
+                          </details>
                         )}
 
                         {consultationStep === 'examine' && (

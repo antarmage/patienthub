@@ -52,3 +52,25 @@ test("consultation keeps summary and clinical context available across its three
   assert.match(source, /Next: Exam/);
   assert.match(source, /Next: Assess & plan/);
 });
+
+test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
+  for (const selector of [
+    'data-testid="consultation-reason-screen"',
+    'data-testid="consultation-reason-entry"',
+    'data-testid="consultation-red-flags"',
+    'data-testid="consultation-other-symptoms"',
+    'data-testid="consultation-history-summary"',
+  ]) assert.ok(source.includes(selector), selector);
+  for (const label of [
+    'Why is she here?',
+    'Prefilled from booking. Confirm or change.',
+    'Looks right',
+    'How long?',
+    'None of these',
+    'Other symptoms · tap to add',
+    'History · from record',
+  ]) assert.ok(source.includes(label), label);
+  assert.match(source, /updateReasonNoteSection\('Duration'/);
+  assert.match(source, /updateReasonNoteSection\('Red flags selected'/);
+  assert.match(source, /updateReasonNoteSection\('Symptoms selected'/);
+});
