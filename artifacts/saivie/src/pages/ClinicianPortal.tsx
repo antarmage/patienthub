@@ -4633,7 +4633,7 @@ export default function ClinicianPortal() {
 
         {/* PATIENT DETAIL VIEW */}
         {activeView === 'patient_detail' && selectedPatient && (
-          <div className={`flex-1 flex flex-col overflow-hidden z-0 relative ${patientDetailTab === 'consultation' ? 'md:pl-[192px]' : isPatientOverview ? 'md:pl-[220px]' : ''}`} data-testid="patient-workspace">
+          <div className={`flex-1 flex flex-col overflow-hidden z-0 relative ${isPatientOverview ? 'md:pl-[220px]' : ''}`} data-testid="patient-workspace">
             {isPatientOverview && patientDetailTab !== 'consultation' && (
               <aside className="absolute inset-y-0 left-0 z-20 hidden w-[220px] flex-col overflow-y-auto bg-saivie-teal p-3 text-white md:flex" data-testid="consultation-patient-rail" aria-label="Patient context">
                 <div className="flex items-start justify-between gap-2 p-2">
@@ -4676,7 +4676,7 @@ export default function ClinicianPortal() {
               </aside>
             )}
             {patientDetailTab === 'consultation' && (
-              <aside className="absolute inset-y-0 left-0 z-20 hidden w-[176px] flex-col overflow-y-auto bg-[#302887] px-3 py-4 text-white md:flex" data-testid="consultation-patient-rail" aria-label="Patient context">
+              <aside className="absolute inset-y-0 left-0 z-20 hidden w-[220px] flex-col overflow-y-auto bg-saivie-teal px-3 py-4 text-white md:flex" data-testid="consultation-patient-rail" aria-label="Patient context">
                 <div className="flex items-start gap-2.5">
                   <Avatar className="h-9 w-9 shrink-0 border border-white/30 bg-white/15 text-white">
                     <AvatarFallback className="bg-white/15 text-[11px] font-bold text-white">{getInitials(selectedPatient.name)}</AvatarFallback>
