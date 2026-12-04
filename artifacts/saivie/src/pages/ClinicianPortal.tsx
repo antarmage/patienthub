@@ -4718,7 +4718,7 @@ export default function ClinicianPortal() {
                     <div><dt className="text-[9px] text-slate-500">Weight</dt><dd className="text-[11px] font-semibold">{patientVitals.weight || selectedPatient.weight ? `${patientVitals.weight || selectedPatient.weight} kg` : '—'}</dd></div>
                     <div><dt className="text-[9px] text-slate-500">Temp</dt><dd className="text-[11px] font-semibold">{patientVitals.temp || patientVitals.temperature ? `${patientVitals.temp || patientVitals.temperature}°C` : '—'}</dd></div>
                   </dl>
-                  {railVitalsSummary && <button type="button" className="mt-2 border-t border-slate-100 pt-2 text-left text-[9px] font-semibold text-[#302887] hover:underline" onClick={() => {
+                  {railVitalsSummary && <button type="button" className="mt-2 border-t border-slate-100 pt-2 text-left text-[9px] font-semibold text-saivie-teal hover:underline" onClick={() => {
                     setSoapObjectiveDraft((current) => [current, railVitalsSummary].filter(Boolean).join('\n'));
                     toast({ title: 'Vitals added to examination' });
                   }}>+ Add to exam</button>}
@@ -5477,12 +5477,12 @@ export default function ClinicianPortal() {
                     {consultationScreens.map((screen, index) => (
                       <button key={screen.id} type="button" onClick={() => setConsultationStep(screen.id)}
                         aria-current={activeConsultationScreenIndex === index ? 'step' : undefined}
-                        className={`whitespace-nowrap rounded-md px-2.5 py-2 text-[10px] font-semibold transition-colors ${activeConsultationScreenIndex === index ? 'bg-[#302887] text-white' : 'text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                        className={`whitespace-nowrap rounded-md px-2.5 py-2 text-[10px] font-semibold transition-colors ${activeConsultationScreenIndex === index ? 'bg-amber-100 text-amber-900' : 'text-saivie-plum hover:bg-saivie-surface-muted'}`}>
                         {screen.label}
                       </button>
                     ))}
                   </nav>
-                  <Button type="button" size="sm" className="h-9 shrink-0 bg-[#302887] text-xs hover:bg-[#302887]/90" onClick={() => {
+                  <Button type="button" size="sm" className="h-9 shrink-0 bg-saivie-teal text-xs text-white hover:bg-saivie-teal/90" onClick={() => {
                     if (activeConsultationScreenIndex < consultationScreens.length - 1) {
                       setConsultationStep(consultationScreens[activeConsultationScreenIndex + 1].id);
                     } else {

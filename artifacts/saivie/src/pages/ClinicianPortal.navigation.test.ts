@@ -56,6 +56,8 @@ test("consultation keeps summary and clinical context available across its three
   assert.match(source, /data-testid="consultation-ipad-navigation"/);
   assert.match(source, /w-\[220px\].*bg-saivie-teal px-3 py-4 text-white md:flex/);
   assert.match(source, /isPatientOverview \? 'md:pl-\[220px\]'/);
+  assert.match(source, /activeConsultationScreenIndex === index \? 'bg-amber-100 text-amber-900'/);
+  assert.match(source, /h-9 shrink-0 bg-saivie-teal text-xs text-white hover:bg-saivie-teal\/90/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
 });
 
