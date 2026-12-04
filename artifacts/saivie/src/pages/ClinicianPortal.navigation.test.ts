@@ -62,6 +62,8 @@ test("consultation keeps summary and clinical context available across its three
 });
 
 test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
+  assert.match(source, /border-amber-200 bg-\[#fff4df\].*data-testid="consultation-reason-entry"/);
+  assert.match(source, /className="text-\[10px\] font-semibold uppercase tracking-\[0\.16em\] text-amber-900">\s*Chief complaint ·/);
   for (const selector of [
     'data-testid="consultation-reason-screen"',
     'data-testid="consultation-reason-entry"',

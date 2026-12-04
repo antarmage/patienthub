@@ -5068,13 +5068,13 @@ export default function ClinicianPortal() {
                                 <p className="mt-1 text-xs text-saivie-plum">Prefilled from booking. Confirm or change.</p>
                               </div>
                             </div>
-                            <section className="sticky top-0 z-10 rounded-2xl bg-[#5B3FD0] p-4 text-white shadow-sm sm:p-5" data-testid="consultation-reason-entry">
+                            <section className="sticky top-0 z-10 rounded-2xl border border-amber-200 bg-[#fff4df] p-4 text-[#604619] shadow-sm sm:p-5" data-testid="consultation-reason-entry">
                               <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">
+                                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-900">
                                   Chief complaint · {activeAppointment?.chiefComplaint || activeAppointment?.reason || selectedPatient.appointmentChiefComplaint ? 'from booking' : 'from patient file'}
                                 </p>
                                 <Button type="button" variant="outline" aria-pressed={reasonConfirmed}
-                                  className={`h-9 rounded-xl border-white/50 px-4 font-semibold ${reasonConfirmed ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-800' : 'bg-white text-[#4D35B8] hover:bg-white/90 hover:text-[#4D35B8]'}`}
+                                  className={`h-9 rounded-xl border-amber-300 px-4 font-semibold ${reasonConfirmed ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-800' : 'bg-white text-amber-900 hover:bg-amber-50 hover:text-amber-900'}`}
                                   onClick={() => setReasonConfirmed(true)}>
                                   <Check className="mr-1.5 h-4 w-4" />Looks right
                                 </Button>
@@ -5085,12 +5085,12 @@ export default function ClinicianPortal() {
                                 value={soapSubjectiveDraft}
                                 onChange={(event) => { setSoapSubjectiveDraft(event.target.value); setReasonConfirmed(false); }}
                                 placeholder="Enter the reason for today’s visit"
-                                className="mt-3 min-h-[58px] resize-y rounded-xl border-white/35 bg-white/10 text-base font-medium text-white placeholder:text-white/65 focus-visible:ring-white"
+                                className="mt-3 min-h-[58px] resize-y rounded-xl border-amber-200 bg-white text-base font-medium text-saivie-plum placeholder:text-saivie-plum/60 focus-visible:ring-amber-500"
                                 data-testid="input-consultation-first-impression"
                               />
-                              {soapTranscript && <p className="mt-2 text-xs text-white/80">Dictation draft</p>}
+                              {soapTranscript && <p className="mt-2 text-xs text-amber-900/80">Dictation draft</p>}
                               <div className="mt-4 flex flex-wrap items-center gap-2">
-                                <span className="mr-1 text-[11px] text-white/80">How long?</span>
+                                <span className="mr-1 text-[11px] text-amber-900/80">How long?</span>
                                 {reasonDurationOptions.map((duration) => (
                                   <button key={duration} type="button" aria-pressed={reasonDuration === duration}
                                     onClick={() => {
@@ -5098,7 +5098,7 @@ export default function ClinicianPortal() {
                                       setReasonDuration(next);
                                       updateReasonNoteSection('Duration', next);
                                     }}
-                                    className={`min-h-9 rounded-xl border px-3 text-xs font-semibold transition-colors ${reasonDuration === duration ? 'border-white bg-white text-[#4D35B8]' : 'border-white/40 bg-transparent text-white hover:bg-white/10'}`}>
+                                    className={`min-h-9 rounded-xl border px-3 text-xs font-semibold transition-colors ${reasonDuration === duration ? 'border-amber-700 bg-amber-700 text-white' : 'border-amber-300 bg-white/70 text-amber-950 hover:bg-amber-100'}`}>
                                     {duration}{reasonDuration === duration && <Check className="ml-1 inline h-3 w-3" />}
                                   </button>
                                 ))}
