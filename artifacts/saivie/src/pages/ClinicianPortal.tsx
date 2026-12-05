@@ -5004,8 +5004,8 @@ export default function ClinicianPortal() {
             {patientDetailTab === 'consultation' && (
               <>
               <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 md:p-0">
-                  {activeConsultationScreenIndex !== 0 && <div className="sticky top-0 z-10 mx-auto mb-3 max-w-[1600px] rounded-xl bg-[#5B3FD0] px-4 py-3 text-white shadow-sm" data-testid="consultation-why-banner">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">Why is she here?</p>
+                  {activeConsultationScreenIndex !== 0 && <div className="sticky top-0 z-10 mx-auto mb-3 max-w-[1600px] rounded-xl border border-amber-200 bg-[#fff4df] px-4 py-3 text-[#604619] shadow-sm" data-testid="consultation-why-banner">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-amber-900">Why is she here?</p>
                     <p className="mt-1 whitespace-pre-wrap text-sm font-medium leading-relaxed">{consultationReason}</p>
                   </div>}
                 <div className="mx-auto grid max-w-[1600px] grid-cols-1 items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_280px]">
@@ -5118,7 +5118,7 @@ export default function ClinicianPortal() {
                                   {reasonRedFlagOptions.map((flag) => {
                                     const selected = selectedReasonRedFlags.includes(flag);
                                     return <button key={flag} type="button" aria-pressed={selected} onClick={() => toggleReasonFlag(flag)}
-                                      className={`min-h-9 rounded-xl border px-3 text-xs font-medium ${selected ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-[#E8E4F3] bg-white text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      className={`min-h-9 rounded-xl border px-3 text-xs font-medium ${selected ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-saivie-border bg-white text-saivie-plum hover:bg-saivie-surface-muted'}`}>
                                       {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{flag}
                                     </button>;
                                   })}
@@ -5131,7 +5131,7 @@ export default function ClinicianPortal() {
                                   {reasonSymptomOptions.map((symptom) => {
                                     const selected = pregnancySymptomSelections.includes(symptom);
                                     return <button key={symptom} type="button" aria-pressed={selected} onClick={() => toggleReasonSymptom(symptom)}
-                                      className={`min-h-9 rounded-xl border px-3 text-xs font-medium ${selected ? 'border-[#8A72E8] bg-[#F0ECFF] text-[#4D35B8]' : 'border-[#E8E4F3] bg-white text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      className={`min-h-9 rounded-xl border px-3 text-xs font-medium ${selected ? 'border-amber-700 bg-amber-100 text-amber-950' : 'border-saivie-border bg-white text-saivie-plum hover:bg-saivie-surface-muted'}`}>
                                       {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{symptom}
                                     </button>;
                                   })}

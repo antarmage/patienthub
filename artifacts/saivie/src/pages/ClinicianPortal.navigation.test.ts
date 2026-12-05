@@ -58,6 +58,11 @@ test("consultation keeps summary and clinical context available across its three
   assert.match(source, /isPatientOverview \? 'md:pl-\[220px\]'/);
   assert.match(source, /activeConsultationScreenIndex === index \? 'bg-amber-100 text-amber-900'/);
   assert.match(source, /h-9 shrink-0 bg-saivie-teal text-xs text-white hover:bg-saivie-teal\/90/);
+  assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
+  assert.equal((source.match(/w-\[220px\]/g) || []).length, 2);
+  assert.match(source, /consultation-why-banner[\s\S]*?bg-\[#fff4df\]/);
+  assert.match(source, /selected \? 'border-amber-700 bg-amber-100 text-amber-950'/);
+  assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
 });
 
