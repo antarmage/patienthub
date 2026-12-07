@@ -32,7 +32,6 @@ import { useHpvClinicStatuses } from "@/hooks/use-hpv-protection";
 import { consultationDirectionsByPath, consultationPaths, consultationSurveyForVisit, consultationHistory, consultationHistoryText, readConsultationHistory, effectiveConsultationSurvey, MAX_CONSULTATION_DIRECTIONS, surveyQuestions, toggleConsultationDirection, toggleConsultationPath, type ConsultationSurveyEdits } from "@/lib/consultationSurvey";
 import { pregnancySymptomOptions } from "@/lib/consultationSurvey";
 import { VitalsSparklineGrid } from "@/components/VitalsSparklineGrid";
-import { ConsultationVitalsTrends } from "@/components/ConsultationVitalsTrends";
 import { PatientSummaryDashboard } from "@/components/PatientSummaryDashboard";
 import { recordedLabValue } from "@/lib/labReading";
 import { reasonCopilotQuestions, reasonCopilotSuggestions, toggleReasonCopilotQuestion } from "@/lib/reasonCopilot";
@@ -2110,11 +2109,11 @@ export default function ClinicianPortal() {
       else setNotePreviewOpen(true);
     }
   };
-  const reviewMedicationHistory = () => {
-    setConsultationReviewOpen(false);
-    setMedicineFilter("past");
-    setShowAddMedRow(false);
-    setPatientDetailTab('medicine');
+  const addFolicAcidReviewToPlan = () => {
+    if (!folicAcidFollowUpText) return;
+    setSoapPlanDraft((current) => current.split(/\r?\n/).some((line) => line.trim() === folicAcidFollowUpText)
+      ? current
+      : [current.trim(), folicAcidFollowUpText].filter(Boolean).join("\n"));
   };
   const signAndFinishConsultation = async () => {
     if (soapSaving || updateAppointmentMutation.isPending) return;
@@ -4803,12 +4802,12 @@ export default function ClinicianPortal() {
                   <span className="mt-1.5 block text-xs">{selectedPatient.riskScore?.level || (selectedPatient.status === 'High Risk' ? 'High' : 'Not recorded')}</span>
                   {(selectedPatient.riskScore?.summary || selectedPatient.riskScore?.factors?.[0]?.factor) && <span className="mt-1 block text-[10px] line-clamp-3">{selectedPatient.riskScore.summary || selectedPatient.riskScore.factors[0].factor}</span>}
                 </button>
-                <Card className="mb-3 rounded-lg border-saivie-border bg-saivie-ivory p-3 shadow-none">
+                {patientDetailTab === 'summary' && <Card className="mb-3 rounded-lg border-saivie-border bg-saivie-ivory p-3 shadow-none">
                   <VitalsSparklineGrid vitals={activeAppointment?.vitals || selectedPatient.appointmentVitals || null} bpLogs={[...trendBpLogs].reverse()} weightLogs={[...trendWeightLogs].reverse()} onAdoptVitals={(summary) => {
                     setSoapObjectiveDraft((current) => [current, summary].filter(Boolean).join('\n'));
                     toast({ title: 'Vitals added to examination' });
                   }} />
-                </Card>
+                </Card>}
                 <Card className="rounded-lg border-saivie-border bg-saivie-ivory shadow-none">
                   <CardHeader className="px-3 py-3"><CardTitle className="text-xs text-saivie-teal">Key Clinical Context</CardTitle></CardHeader>
                   <CardContent className="space-y-1 px-2 pb-3">
@@ -5173,7 +5172,15 @@ export default function ClinicianPortal() {
                       <p className="text-xs text-saivie-plum">Allergies: {selectedPatient.history?.allergies?.join(', ') || 'Not recorded'}</p>
                       <p className="text-xs text-saivie-plum">Risk: {selectedPatient.riskScore?.level || (selectedPatient.status === 'High Risk' ? 'High' : 'Not recorded')}</p>
                       {showPregnancyContext && <p className="text-xs text-saivie-plum">{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d · EDD ${pregnancyContext.dueDate} (LMP estimate)` : 'Valid LMP required for pregnancy dating'}</p>}
-                      <VitalsSparklineGrid vitals={activeAppointment?.vitals || selectedPatient.appointmentVitals || null} bpLogs={[...trendBpLogs].reverse()} weightLogs={[...trendWeightLogs].reverse()} onAdoptVitals={(summary) => setSoapObjectiveDraft((current) => [current, summary].filter(Boolean).join('\n'))} />
+                      <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-3" aria-label="Today's vitals" data-testid="consultation-mobile-todays-vitals">
+                        <h3 className="text-xs font-semibold text-saivie-teal">Today’s vitals</h3>
+                        <dl className="mt-2 grid grid-cols-2 gap-2 text-xs text-saivie-plum">
+                          <div><dt className="text-[10px]">BP</dt><dd className="font-semibold">{patientVitals.bp || 'Not recorded'}</dd></div>
+                          <div><dt className="text-[10px]">Pulse</dt><dd className="font-semibold">{patientVitals.pulse ? `${patientVitals.pulse} bpm` : 'Not recorded'}</dd></div>
+                          <div><dt className="text-[10px]">Weight</dt><dd className="font-semibold">{patientVitals.weight ? `${patientVitals.weight} kg` : 'Not recorded'}</dd></div>
+                          <div><dt className="text-[10px]">Temp</dt><dd className="font-semibold">{patientVitals.temp || patientVitals.temperature ? `${patientVitals.temp || patientVitals.temperature}°C` : 'Not recorded'}</dd></div>
+                        </dl>
+                      </section>
                       <IntakeSummaryActions patient={surveyPatient} appointmentId={consultationAppointmentId} weightLogs={weightLogs} bpLogs={bpLogsData} checkInVitals={activeAppointment?.vitals} hpvClinicStatus={selectedHpvClinicStatus} />
                     </div>
                   </details>
@@ -5491,9 +5498,6 @@ export default function ClinicianPortal() {
                             Review &amp; finish <ChevronRight className="ml-1 h-3.5 w-3.5" />
                           </Button>}
                       </div>
-                      <div id="consultation-vitals-trends" className="border-t border-saivie-border bg-saivie-surface-muted/30 p-3">
-                        {bpLogsQuery.isError || appointmentHistoryQuery.isError || visitHistoryQuery.isError ? <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800" role="alert">Unable to load blood pressure trends. <button type="button" className="ml-1 underline" onClick={() => { void bpLogsQuery.refetch(); void appointmentHistoryQuery.refetch(); void visitHistoryQuery.refetch(); }}>Retry</button></div> : bpLogsQuery.isLoading || appointmentHistoryQuery.isLoading || visitHistoryQuery.isLoading ? <p role="status" className="p-4 text-xs text-saivie-plum">Loading blood pressure trends…</p> : <ConsultationVitalsTrends logs={trendBpLogs} />}
-                      </div>
                     </div>
                   </section>
 
@@ -5617,7 +5621,7 @@ export default function ClinicianPortal() {
                       </p>
                     </div>
                   </header>
-                  <div className="grid items-start gap-3 lg:grid-cols-[minmax(260px,0.9fr)_minmax(0,1.1fr)]">
+                  <div className="grid items-start gap-3 lg:grid-cols-[minmax(300px,0.9fr)_minmax(0,1.1fr)]" data-testid="consultation-review-columns">
                     <section className="space-y-3 rounded-2xl border border-saivie-border bg-saivie-ivory p-4" aria-label="Check before you sign">
                       <div>
                         <h2 className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Diagnoses · WHO ICD-10</h2>
@@ -5633,10 +5637,10 @@ export default function ClinicianPortal() {
                       </div>
                       <div className="border-t border-saivie-border pt-3">
                         <h2 className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Today’s findings</h2>
-                        <div className="mt-2 space-y-1.5 text-xs text-saivie-plum">
+                        <div className="mt-2 space-y-2 rounded-xl bg-[#FFFBF7] p-3 text-xs leading-relaxed text-saivie-plum" data-testid="consultation-review-findings">
                           <p><strong>Reason:</strong> {soapSubjectiveDraft || 'Not recorded'}</p>
                           <p><strong>Exam:</strong> {consultationObjective || 'Not recorded'}</p>
-                          <p><strong>Assessment:</strong> {consultationAssessmentText || 'Not recorded'}</p>
+                          {(consultationAssessmentText || selectedDiagnoses.length > 0) && <p><strong>Assessment:</strong> {consultationAssessmentText || selectedDiagnoses.map((item) => item.title).join('; ')}</p>}
                           <p><strong>Plan:</strong> {soapPlanDraft || 'Not recorded'}</p>
                         </div>
                       </div>
@@ -5656,21 +5660,42 @@ export default function ClinicianPortal() {
                               <p className="text-xs font-semibold text-[#873C35]">Flagged results</p>
                               <span className="text-[10px] text-[#873C35]">{reviewedFlaggedResultCount} of {flaggedLabResults.length} previously reviewed</span>
                             </div>
-                            <ul className="mt-2 space-y-1.5">{flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) => {
+                            <ul className="mt-2 space-y-2">{flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) => {
                               const fact = evidenceFacts.find((item) => item.id === `lab:${result.id}`);
                               const reviewed = Boolean(fact && assessmentDraft.evidence.some((item) => item.reviewed && evidenceKey(item) === evidenceKey(fact)));
-                              return <li key={result.id} className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-[#873C35]">
-                                <span className="font-medium">{result.testName || 'Lab result'} · {recordedLabValue(result) || 'Value not recorded'} · {result.status}</span>
-                                <span className="text-[10px]">{reviewed ? "Previously reviewed" : "Needs review"}</span>
+                              const planSuggestion = planCopilotSuggestionsForVisit.find((suggestion) =>
+                                suggestion.id.startsWith(`plan-test-${result.id}-`) || suggestion.id === `plan-follow-up-${result.id}`,
+                              );
+                              return <li key={result.id} className="rounded-lg border border-[#EBC4BC] bg-[#FFFBF7] p-2.5 text-xs text-[#873C35]" data-testid="consultation-review-flagged-result">
+                                <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                                  <span className="font-medium">{result.testName || 'Lab result'} · {recordedLabValue(result) || 'Value not recorded'} · {result.status}</span>
+                                  <span className="text-[10px]">{reviewed ? "Previously reviewed" : "Needs review"}</span>
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2">
+                                  <span className="text-[10px]">{planSuggestion?.added ? "Plan added" : "Needs a plan"}</span>
+                                  {!planSuggestion?.added && planSuggestion && <button type="button" className="font-semibold underline"
+                                    aria-label={`Add plan for ${result.testName || 'flagged result'}`}
+                                    onClick={() => planSuggestion.kind === "test"
+                                      ? toggleInvestigation(planSuggestion.testName)
+                                      : toggleCopilotFollowUp(planSuggestion.text)}>Add to plan</button>}
+                                  {!planSuggestion && <button type="button" className="font-semibold underline" onClick={() => {
+                                    setConsultationReviewOpen(false);
+                                    setConsultationStep("plan");
+                                    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-testid="input-consultation-plan"]')?.focus());
+                                  }}>Review plan</button>}
+                                </div>
                               </li>;
                             })}</ul>
                           </div>}
                           {medicationsQuery.isLoading && <p role="status" className="text-xs text-saivie-plum">Checking medication history…</p>}
                           {medicationsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check medication history. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
                           {stoppedFolicAcidMedication && !folicAcidIncludedInVisitPrescription && <div className="rounded-xl border border-[#D89B35] bg-[#FFF7E8] p-3">
-                            <p className="text-xs font-semibold text-[#6A4212]">Medication history review</p>
-                            <p className="mt-1 text-xs text-[#6A4212]">The record lists {stoppedFolicAcidMedication.name} as {stoppedFolicAcidMedication.status}; it is not in this visit’s prescription. Confirm whether this is intentional.</p>
-                            <button type="button" className="mt-2 text-xs font-semibold text-[#6A3B5C] underline" onClick={reviewMedicationHistory}>Review medication history</button>
+                            <p className="text-xs font-semibold text-[#6A4212]">Folic acid was stopped earlier and is not in the plan</p>
+                            <p className="mt-1 text-xs text-[#6A4212]">The record lists {stoppedFolicAcidMedication.name} as {stoppedFolicAcidMedication.status}. Confirm the history with the patient; this will not create a prescription.</p>
+                            <button type="button" className="mt-2 text-xs font-semibold text-[#6A3B5C] underline"
+                              data-testid="button-add-folic-acid-review-to-plan" aria-pressed={folicAcidFollowUpAdded} onClick={addFolicAcidReviewToPlan}>
+                              {folicAcidFollowUpAdded ? "Added to plan" : "Add review question to plan"}
+                            </button>
                           </div>}
                         </div>
                       </div>

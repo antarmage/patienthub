@@ -102,6 +102,13 @@ test("consultation patient rail keeps today's vitals visible independently of th
   assert.doesNotMatch(rail, /consultationStep|activeConsultationScreenIndex|consultationReviewOpen/);
 });
 
+test("vitals trend graphs are limited to Summary, not consultation steps", () => {
+  assert.doesNotMatch(source, /ConsultationVitalsTrends|consultation-vitals-trends/);
+  assert.match(source, /data-testid="consultation-mobile-todays-vitals"/);
+  assert.match(source, /patientDetailTab === 'summary' && <Card[^]*?<VitalsSparklineGrid/);
+  assert.match(source, /patientDetailTab === 'summary' && <PatientSummaryDashboard/);
+});
+
 test("Copilot keeps clinical actions clinician-controlled without the removed evidence panel", () => {
   assert.match(source, /consultationCopilotRoles\[consultationStep\]\.title/);
   assert.match(source, /data-testid="consultation-copilot-stage-role"/);
@@ -115,7 +122,7 @@ test("Copilot keeps clinical actions clinician-controlled without the removed ev
   assert.match(source, /toggleCopilotFollowUp\(suggestion\.text\)/);
   assert.match(source, /Consider adding · you decide/);
   assert.match(source, /No medicines are prescribed/);
-  assert.match(source, /reviewMedicationHistory/);
+  assert.match(source, /addFolicAcidReviewToPlan/);
   assert.match(source, /toggleCopilotFollowUp\(folicAcidFollowUpText\)/);
   assert.match(source, /Copilot never prescribes medication/);
 });
@@ -177,14 +184,23 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
 
 test("Review & finish uses record-backed checks and saves before completing the visit", () => {
   assert.match(source, /aria-label="Check before you sign"/);
+  assert.match(source, /data-testid="consultation-review-columns"/);
+  assert.match(source, /data-testid="consultation-review-findings"/);
   assert.match(source, /data-testid="consultation-review-save-status"/);
   assert.match(source, /reviewedFlaggedResultCount/);
+  assert.match(source, /data-testid="consultation-review-flagged-result"/);
+  assert.match(source, /Needs a plan/);
+  assert.match(source, /Add to plan/);
   assert.match(source, /The record lists \{stoppedFolicAcidMedication\.name\} as/);
+  assert.match(source, /data-testid="button-add-folic-acid-review-to-plan"/);
+  assert.match(source, /addFolicAcidReviewToPlan/);
+  assert.match(source, /this will not create a prescription/);
   assert.doesNotMatch(source, /openConsultationEvidenceReview|>Review evidence</);
   assert.match(source, /previously reviewed/);
-  assert.match(source, /onClick=\{reviewMedicationHistory\}/);
   assert.match(source, /if \(consultationCanSave && !consultationNoteSaved && !\(await saveConsultationNote\(\)\)\) return/);
   assert.match(source, /Retry diagnosis history before signing/);
   assert.doesNotMatch(source, /No clash with penicillin allergy|both have a plan/);
   assert.match(source, /title="Patient delivery is not available in this workflow"/);
+  assert.match(source, /← Edit plan/);
+  assert.match(source, /Sign &amp; finish/);
 });
