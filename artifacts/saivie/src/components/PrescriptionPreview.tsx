@@ -9,8 +9,9 @@ import { generatePrescriptionHTML, prescriptionLogoSource } from "@/lib/prescrip
 import { visitPrescription } from "@/lib/visitPrescription";
 import { useToast } from "@/hooks/use-toast";
 
-export function PrescriptionPreview({ patient, visit, providerId, draft = false, disabled = false }: {
+export function PrescriptionPreview({ patient, visit, providerId, draft = false, disabled = false, triggerLabel = "Preview prescription" }: {
   patient: Record<string, unknown>; visit: Record<string, unknown>; providerId?: unknown; draft?: boolean; disabled?: boolean;
+  triggerLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [ready, setReady] = useState(false);
@@ -63,7 +64,7 @@ export function PrescriptionPreview({ patient, visit, providerId, draft = false,
   };
   return <>
     <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => { setReady(false); setOpen(true); }} data-testid={`preview-prescription-${visit.id || "draft"}`}>
-      <Eye className="mr-1.5 h-3.5 w-3.5" />Preview prescription
+      {triggerLabel === "Print" ? <Printer className="mr-1.5 h-3.5 w-3.5" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}{triggerLabel}
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="flex h-[90dvh] max-w-5xl flex-col">

@@ -112,6 +112,23 @@
 
 [data-theme="clinician"] {
   --radius: 1rem;
+  --saivie-page: #F8F3E4;
+  --saivie-ivory: #FEF9F5;
+  --saivie-sage: #F4E9EF;
+  --saivie-blush: #F2E5EB;
+  --saivie-plum: #412637;
+  --saivie-teal: #6E415F;
+  --saivie-rose: #6E415F;
+  --saivie-surface-muted: #F8F3E4;
+  --saivie-surface-blush: #F4E9EF;
+  --saivie-text: #412637;
+  --saivie-primary-action: #21241F;
+  --saivie-primary-action-text: #FEF9F5;
+  --saivie-border: #F1E8D9;
+}
+
+html[data-theme="clinician"] body {
+  background-image: none;
 }
 
 @layer base {

@@ -53,7 +53,7 @@ export function ConsultationAssessment({ draft, onChange, facts, diagnoses, load
           onChange={(event) => onChange({ ...draft, reasoning: event.target.value })} placeholder="Uncertainty, alternatives, risk or other clinical reasoning" />
       </details>
     </section>
-    <section className="rounded-xl border border-saivie-border p-3 space-y-3">
+    <section className="rounded-xl border border-saivie-border bg-saivie-ivory p-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">Evidence from the record</h3>
         <span className="text-xs text-muted-foreground">{reviewedCount} of {facts.length} reviewed</span>

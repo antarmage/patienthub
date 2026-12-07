@@ -42,7 +42,7 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
     staleTime: 60_000,
   });
   const disabled = loading || !!error;
-  return <section className="space-y-3 rounded-xl border border-saivie-border bg-[#edf5ee] p-4">
+  return <section className="space-y-3 rounded-xl border border-saivie-border bg-[#FEF9F5] p-4">
     <h3 className="font-semibold text-saivie-teal">Diagnoses · WHO ICD-10</h3>
     <p className="text-xs text-saivie-plum">Search the local 2019 English catalog. Choose a primary diagnosis, then confirm with Save consultation. Free-text assessment is preserved.</p>
     {loading && <p role="status" className="text-sm">Loading saved diagnoses...</p>}
@@ -53,7 +53,7 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
     {query === search.trim() && query.length >= 2 && !results.isFetching && !results.isError && results.data?.length === 0 && <p className="text-sm">No matching codes. Try another term.</p>}
     {query === search.trim() && results.data && <ul className="max-h-56 overflow-y-auto rounded-lg border border-saivie-border bg-white">
       {results.data.map((item) => <li key={item.code}>
-        <button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-emerald-50 disabled:opacity-50" disabled={disabled || items.some((selected) => selected.code === item.code) || items.length >= 20} onClick={() => {
+        <button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-[#F4E9EF] disabled:opacity-50" disabled={disabled || items.some((selected) => selected.code === item.code) || items.length >= 20} onClick={() => {
           onChange([...items, { code: item.code, title: item.title, release: item.release, system: "WHO ICD-10", primary: items.length === 0 }]);
           setSearch("");
           setQuery("");

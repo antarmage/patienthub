@@ -16,6 +16,11 @@
   overflow: hidden;
 }
 .portal-shell > .portal-panel:only-child { margin-left: 16px; }
+.portal-shell[data-workspace="consultation"] { background: var(--saivie-page); }
+.portal-shell[data-workspace="consultation"] > .portal-panel {
+  margin: 0;
+  border-radius: 0;
+}
 
 .portal-navigation-desktop {
   width: 264px;

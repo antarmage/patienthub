@@ -39,7 +39,7 @@ test("quick actions open the dedicated tabs and each original layout has one ren
   assert.equal(findByAttribute("data-testid", "patient-investigations-tab").length, 1);
 });
 
-test("consultation keeps summary and clinical context available across its three screens", () => {
+test("consultation keeps patient context available across the three themed screens and review", () => {
   assert.match(source, /data-testid="patient-file-menu"/);
   assert.match(source, /data-testid="consultation-context-menu"/);
   assert.match(source, /data-testid="consultation-why-banner"/);
@@ -47,28 +47,31 @@ test("consultation keeps summary and clinical context available across its three
   assert.match(source, /grid grid-cols-3 gap-1 border-b/);
   assert.match(source, /grid-cols-1 items-start gap-4 2xl:grid-cols-\[minmax\(0,1fr\)_280px\]/);
   assert.match(source, /hidden min-w-0 space-y-3 2xl:block" aria-label="Clinical copilot"/);
-  assert.match(source, /label: 'Reason & history'/);
-  assert.match(source, /label: 'Exam'/);
-  assert.match(source, /label: 'Assess & plan'/);
+  assert.match(source, /\{ id: 'reason', label: 'Reason', matches:/);
+  assert.match(source, /\{ id: 'examine', label: 'Exam', matches:/);
+  assert.match(source, /\{ id: 'evidence', label: 'Plan', matches:/);
   assert.ok(source.indexOf(">Summary</button>") < source.indexOf(">Record</button>"));
-  assert.match(source, /Next: Exam/);
-  assert.match(source, /Next: Assess & plan/);
+  assert.match(source, /Next: \$\{consultationScreens\[activeConsultationScreenIndex \+ 1\]\.label\}/);
   assert.match(source, /data-testid="consultation-ipad-navigation"/);
-  assert.match(source, /w-\[220px\].*bg-saivie-teal px-3 py-4 text-white md:flex/);
-  assert.match(source, /isPatientOverview \? 'md:pl-\[220px\]'/);
-  assert.match(source, /activeConsultationScreenIndex === index \? 'bg-amber-100 text-amber-900'/);
-  assert.match(source, /h-9 shrink-0 bg-saivie-teal text-xs text-white hover:bg-saivie-teal\/90/);
+  assert.match(source, /w-\[184px\].*bg-saivie-plum px-3 py-4 text-white md:flex/);
+  assert.match(source, /isPatientOverview \? 'md:pl-\[184px\]'/);
+  assert.match(source, /activeConsultationScreenIndex === index \? 'border-\[#6E415F\] bg-\[#F2E5EB\] text-\[#6E415F\]'/);
+  assert.match(source, /h-9 shrink-0 bg-\[#21241F\] text-xs text-white/);
   assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
-  assert.equal((source.match(/w-\[220px\]/g) || []).length, 2);
-  assert.match(source, /consultation-why-banner[\s\S]*?bg-\[#fff4df\]/);
-  assert.match(source, /selected \? 'border-amber-700 bg-amber-100 text-amber-950'/);
+  assert.equal((source.match(/w-\[184px\]/g) || []).length, 2);
+  assert.match(source, /bg-\[#6E415F\].*data-testid="consultation-why-banner"/);
+  assert.match(source, /selected \? 'border-\[#6E415F\] bg-\[#F2E5EB\] text-\[#6E415F\]'/);
+  assert.match(source, /data-testid="consultation-review"/);
+  assert.match(source, /data-testid="consultation-review-bar"/);
+  assert.match(source, /Back to Plan/);
+  assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
 });
 
 test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
-  assert.match(source, /border-amber-200 bg-\[#fff4df\].*data-testid="consultation-reason-entry"/);
-  assert.match(source, /className="text-\[10px\] font-semibold uppercase tracking-\[0\.16em\] text-amber-900">\s*Chief complaint ·/);
+  assert.match(source, /border border-\[#21241F\] bg-\[#21241F\].*data-testid="consultation-reason-entry"/);
+  assert.match(source, /className="text-\[10px\] font-semibold uppercase tracking-\[0\.16em\] text-white\/75">\s*Chief complaint ·/);
   for (const selector of [
     'data-testid="consultation-reason-screen"',
     'data-testid="consultation-reason-entry"',
