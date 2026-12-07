@@ -66,7 +66,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /w-\[240px\].*bg-\[#4A2A40\] px-\[18px\] py-5 text-white md:flex/);
   assert.match(source, /patientDetailTab === 'consultation' \? 'md:pl-\[240px\]' : isPatientOverview \? 'md:pl-\[184px\]'/);
   assert.match(source, /activeConsultationScreenIndex === index \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
-  assert.match(source, /h-\[60px\] shrink-0 rounded-\[18px\] bg-\[#252822\] px-\[26px\] text-lg/);
+  assert.match(source, /h-12 shrink-0 rounded-xl bg-\[#252822\] px-5 text-base/);
   assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
   assert.equal((source.match(/w-\[184px\]/g) || []).length, 1);
   assert.match(source, /bg-\[#6A3B5C\].*data-testid="consultation-why-banner"/);
@@ -94,7 +94,7 @@ test("iPad consultation palette is scoped to the consultation workspace", () => 
 test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
   assert.match(source, /rounded-\[24px\] bg-\[#252822\].*data-testid="consultation-reason-entry"/);
   assert.match(source, /className="text-xs font-semibold uppercase tracking-\[0\.16em\] text-\[#F0D9E5\]">\s*Chief complaint ·/);
-  assert.match(source, /text-\[26px\] font-medium tracking-\[-0\.01em\]/);
+  assert.match(source, /text-\[22px\] font-medium tracking-\[-0\.01em\]/);
   for (const selector of [
     'data-testid="consultation-reason-screen"',
     'data-testid="consultation-reason-entry"',
