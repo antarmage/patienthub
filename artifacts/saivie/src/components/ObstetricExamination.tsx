@@ -26,11 +26,15 @@ export function ObstetricExamination({ value, onChange, focusRequest }: {
   const id = useId();
   const [active, setActive] = useState<AreaId>("general");
   const [pendingNormal, setPendingNormal] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(Boolean(value.details));
   useEffect(() => {
     if (!focusRequest) return;
     setActive(focusRequest.area);
     setPendingNormal(false);
   }, [focusRequest]);
+  useEffect(() => {
+    if (value.details) setNotesOpen(true);
+  }, [value.details]);
   const area = obstetricAreas.find((item) => item.id === active)!;
   const status = obstetricAreaState(value, area);
   const selectArea = (next: AreaId) => { setActive(next); setPendingNormal(false); };
@@ -188,15 +192,17 @@ export function ObstetricExamination({ value, onChange, focusRequest }: {
     </div>
     </div>
     <section className="rounded-xl border border-saivie-border bg-saivie-surface-muted/60 p-3" aria-label="Note from examination">
-      <h4 className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Note from your findings · {recordedCount} of 6 areas documented · untouched means not recorded</h4>
+      <div className="flex items-center justify-between gap-3">
+        <h4 className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Note from your findings · {recordedCount} of 6 areas documented · untouched means not recorded</h4>
+        <button type="button" className="shrink-0 rounded-full border border-saivie-border bg-saivie-ivory px-3 py-1.5 text-xs font-semibold text-saivie-teal"
+          aria-expanded={notesOpen} onClick={() => setNotesOpen((open) => !open)}>
+          {notesOpen ? "Close note" : "+ Add note"}
+        </button>
+      </div>
       <p className="mt-1 text-xs leading-relaxed text-saivie-plum">{summary ? summary.split("\n").slice(1).join(" · ") : "No examination findings recorded yet."}</p>
-      <p className="mt-2 text-[10px] text-saivie-plum">Save note to store these findings with this visit.</p>
-    </section>
-    <details className="rounded-xl border border-saivie-border p-3" open={value.details ? true : undefined}>
-      <summary className="cursor-pointer text-xs font-semibold text-saivie-teal">Additional examination notes</summary>
-      <ExaminationGroup title="Additional examination notes" testId="obstetric-notes-section">
+      <div hidden={!notesOpen} className="mt-3" data-testid="obstetric-notes-section">
         <Textarea value={value.details} onChange={(event) => onChange({ ...value, details: event.target.value })} placeholder="Additional antenatal findings" aria-label="Additional antenatal findings" />
-      </ExaminationGroup>
-    </details>
+      </div>
+    </section>
   </section>;
 }

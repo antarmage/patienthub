@@ -31,19 +31,16 @@ test("pregnancy overview exposes the pre-visit context and direct patient tabs",
   assert.match(source, /label: 'Post-Op'/);
 });
 
-test("quick actions open the dedicated tabs and each original layout has one rendering source", () => {
+test("consultation add menu retains test and medication actions", () => {
   const openings = nodes.filter((node): node is ts.JsxOpeningElement | ts.JsxSelfClosingElement =>
     ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node));
   const findByAttribute = (name: string, value: string) => openings.filter((node) =>
     node.attributes.properties.some((attribute) => ts.isJsxAttribute(attribute) &&
       attribute.name.getText(file) === name && attribute.initializer &&
       ts.isStringLiteral(attribute.initializer) && attribute.initializer.text === value));
-  const testsAction = findByAttribute("data-testid", "quick-action-tests")[0];
-  const medicineAction = findByAttribute("data-testid", "quick-action-medication")[0];
-  assert.ok(testsAction);
-  assert.ok(medicineAction);
-  assert.match(testsAction.getText(file), /setPatientDetailTab\('investigations'\)/);
-  assert.match(medicineAction.getText(file), /onClick=\{openMedicine\}/);
+  assert.match(source, />Order test<\/button>/);
+  assert.match(source, />Prescribe<\/button>/);
+  assert.match(source, /onClick=\{openMedicine\}/);
   assert.equal(findByAttribute("id", "patient-medications").length, 1);
   assert.equal(findByAttribute("id", "patient-investigations").length, 1);
   assert.equal(findByAttribute("data-testid", "patient-medicine-tab").length, 1);
@@ -54,10 +51,11 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /data-testid="patient-file-menu"/);
   assert.match(source, /data-testid="consultation-context-menu"/);
   assert.match(source, /data-testid="consultation-why-banner"/);
-  assert.match(source, /aria-label="Consultation journey"/);
-  assert.match(source, /grid grid-cols-3 gap-1 border-b/);
-  assert.match(source, /grid-cols-1 items-start gap-4 2xl:grid-cols-\[minmax\(0,1fr\)_280px\]/);
-  assert.match(source, /hidden min-w-0 space-y-3 2xl:block" aria-label="Clinical copilot"/);
+  assert.match(source, /aria-label="Consultation steps"/);
+  assert.doesNotMatch(source, /consultation-quick-actions|Consultation Status|Recent patient activity/);
+  assert.doesNotMatch(source, /consultation-survey-review|Review patient survey and visit focus/);
+  assert.doesNotMatch(source, /consultation-exam-vitals|Last recorded blood pressure/);
+  assert.doesNotMatch(source, /button-save-consultation-note|button-preview-consultation-note|button-save-continue/);
   assert.match(source, /\{ id: 'reason', label: 'Reason', matches:/);
   assert.match(source, /\{ id: 'examine', label: 'Exam', matches:/);
   assert.match(source, /\{ id: 'evidence', label: 'Plan', matches:/);
@@ -81,6 +79,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /aria-label="Needs your attention"/);
   assert.match(source, /data-testid="consultation-review"/);
   assert.match(source, /data-testid="consultation-review-bar"/);
+  assert.match(source, /consultationObjective \|\| 'Not recorded'/);
   assert.match(source, /Edit plan/);
   assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
@@ -88,7 +87,7 @@ test("consultation keeps patient context available across the three themed scree
 });
 
 test("consultation patient rail keeps today's vitals visible independently of the workflow step", () => {
-  const vitalsIndex = source.indexOf('data-testid="consultation-patient-rail-vitals"');
+  const vitalsIndex = source.lastIndexOf('data-testid="consultation-patient-rail-vitals"');
   const railStart = source.lastIndexOf("<aside", vitalsIndex);
   const railEnd = source.indexOf("</aside>", vitalsIndex);
   const rail = source.slice(railStart, railEnd);
@@ -111,7 +110,7 @@ test("vitals trend graphs are limited to Summary, not consultation steps", () =>
 
 test("Copilot keeps clinical actions clinician-controlled without the removed evidence panel", () => {
   assert.match(source, /consultationCopilotRoles\[consultationStep\]\.title/);
-  assert.match(source, /data-testid="consultation-copilot-stage-role"/);
+  assert.match(source, /data-testid="consultation-copilot-suggestions"/);
   assert.match(source, /data-copilot-stage=\{consultationStep\}/);
   assert.match(source, /data-testid="consultation-copilot-examination-prompt"/);
   assert.match(source, /focusExaminationCopilotArea\(prompt\.area\)/);
@@ -124,7 +123,6 @@ test("Copilot keeps clinical actions clinician-controlled without the removed ev
   assert.match(source, /No medicines are prescribed/);
   assert.match(source, /addFolicAcidReviewToPlan/);
   assert.match(source, /toggleCopilotFollowUp\(folicAcidFollowUpText\)/);
-  assert.match(source, /Copilot never prescribes medication/);
 });
 
 test("iPad consultation palette is scoped to the consultation workspace", () => {
@@ -163,7 +161,7 @@ test("Reason screen presents the complaint, duration, red flags, symptoms and re
 test("Assessment & plan presents diagnoses and actionable plan cards without the impression panel", () => {
   assert.match(source, /data-testid="consultation-plan-screen"/);
   assert.match(source, /Assessment &amp; plan/);
-  assert.match(source, /Review chart-backed suggestions\. You decide what stays\./);
+  assert.match(source, /Drafted by Copilot\. You decide what stays\./);
   assert.match(source, /lg:grid-cols-\[minmax\(0,1\.65fr\)_minmax\(0,1fr\)\]/);
   assert.match(source, /<IcdDiagnosisEditor/);
   assert.match(diagnosisEditorSource, /aria-label=\{`Certainty for \$\{item\.code\}`\}/);
@@ -186,7 +184,7 @@ test("Review & finish uses record-backed checks and saves before completing the 
   assert.match(source, /aria-label="Check before you sign"/);
   assert.match(source, /data-testid="consultation-review-columns"/);
   assert.match(source, /data-testid="consultation-review-findings"/);
-  assert.match(source, /data-testid="consultation-review-save-status"/);
+  assert.doesNotMatch(source, /consultation-review-save-status/);
   assert.match(source, /reviewedFlaggedResultCount/);
   assert.match(source, /data-testid="consultation-review-flagged-result"/);
   assert.match(source, /Needs a plan/);

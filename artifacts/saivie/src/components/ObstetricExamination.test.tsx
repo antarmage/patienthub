@@ -15,6 +15,17 @@ test("unassessed examination has no automatic normal, negative or numeric findin
   assert.ok(html.includes('type="radio"'));
   assert.ok(html.includes('data-testid="obstetric-lie"'));
   assert.ok(!html.includes('data-testid="obstetric-vulva"'));
+  assert.ok(html.includes("+ Add note"));
+  assert.ok(!html.includes("Additional examination notes"));
+  assert.ok(html.includes('data-testid="obstetric-notes-section" hidden=""'));
+});
+
+test("existing additional examination notes stay open and editable", () => {
+  const exam = { ...readObstetricExamination(null), details: "Reviewed antenatal findings." };
+  const html = renderToStaticMarkup(<ObstetricExamination value={exam} onChange={() => {}} />);
+  assert.ok(html.includes("Close note"));
+  assert.ok(html.includes("Reviewed antenatal findings."));
+  assert.ok(!html.includes('data-testid="obstetric-notes-section" hidden=""'));
 });
 
 test("exam reveals only performed speculum, present uterine activity and present FHS follow-ups", () => {
