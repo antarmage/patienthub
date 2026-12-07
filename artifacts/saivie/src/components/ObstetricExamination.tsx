@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { obstetricChoices, obstetricInputs, obstetricExaminationSummary, type ObstetricExamination as Exam } from "@/lib/obstetricExamination";
 import { areaStatusKey, obstetricAreas, obstetricAreaState, setObstetricAreaState, type AreaId } from "@/lib/obstetricAreas";
+import { ObstetricBodyMap } from "./ObstetricBodyMap";
 
 function ExaminationGroup({ title, description, testId, children, hidden = false }: {
   title: string; description?: string; testId: string; children: React.ReactNode; hidden?: boolean;
@@ -28,12 +29,13 @@ export function ObstetricExamination({ value, onChange }: { value: Exam; onChang
     ...value, [key]: next, [areaStatusKey(area.id)]: value[areaStatusKey(area.id)] === "Abnormal" ? "Abnormal" : "",
   });
   const summary = obstetricExaminationSummary(value);
+  const recordedCount = obstetricAreas.filter((item) => obstetricAreaState(value, item) !== "Not recorded").length;
   const choice = (key: typeof obstetricChoices[number]["key"]) => {
     const field = obstetricChoices.find((item) => item.key === key)!;
     const binary = "binary" in field;
     return <fieldset key={key} className="min-w-0" data-testid={`obstetric-${key}`}>
       <legend className="mb-2 text-xs font-semibold text-saivie-plum">{field.label}</legend>
-      <div className={`grid grid-cols-2 gap-1.5 ${binary ? "" : "sm:grid-cols-3"}`}>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
         {field.options.map((option) => <label key={option} className={`relative flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2 py-2 text-center text-xs focus-within:ring-2 focus-within:ring-saivie-teal ${value[key] === option ? "border-saivie-teal bg-saivie-teal text-white" : "border-saivie-border bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted"}`}>
           <input type="radio" name={`${id}-${key}`} value={option} checked={value[key] === option} onChange={() => changeField(key, option)} className={binary ? "h-3 w-3 accent-saivie-teal" : "sr-only"} />
           {option}
@@ -53,7 +55,12 @@ export function ObstetricExamination({ value, onChange }: { value: Exam; onChang
     </label>;
   };
   return <section className="space-y-4" data-testid="obstetric-examination">
-    <div className={`min-w-0 space-y-4 rounded-2xl border border-l-4 bg-saivie-ivory p-3 sm:p-4 ${status === "Abnormal" ? "border-saivie-border border-l-amber-700" : "border-saivie-border border-l-saivie-teal"}`}>
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="text-sm font-semibold text-saivie-teal">Antenatal examination</h3>
+      <p className="mt-1 text-xs text-saivie-plum">Today’s findings only. Untouched means not recorded. Record only what was assessed.</p></div>
+      <p className="text-xs font-semibold text-saivie-teal" role="status">{recordedCount} of 6 areas documented</p></div>
+    <div className="grid items-start gap-3 md:grid-cols-[minmax(160px,230px)_minmax(0,1fr)]">
+      <ObstetricBodyMap value={value} active={active} onSelect={selectArea} />
+      <div className="min-w-0 space-y-4 rounded-2xl border border-saivie-border bg-saivie-ivory p-3 sm:p-4">
         <nav aria-label="Examination areas" className="flex flex-wrap gap-2">
           {obstetricAreas.map((item) => {
             const state = obstetricAreaState(value, item);
@@ -164,6 +171,7 @@ export function ObstetricExamination({ value, onChange }: { value: Exam; onChang
       </div>}
     </ExaminationGroup>
         <div className="flex justify-end"><button type="button" onClick={() => selectArea(obstetricAreas[(obstetricAreas.indexOf(area) + 1) % obstetricAreas.length].id)} className="min-h-10 rounded-full bg-saivie-teal px-4 py-2 text-xs font-semibold text-white">Next: {obstetricAreas[(obstetricAreas.indexOf(area) + 1) % obstetricAreas.length].label} →</button></div>
+    </div>
     </div>
     <section className="rounded-xl border border-saivie-border bg-saivie-surface-muted/60 p-3" aria-label="Note from examination">
       <h4 className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Note from your findings</h4>

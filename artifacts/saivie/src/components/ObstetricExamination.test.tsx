@@ -145,16 +145,14 @@ test("examination fields are grouped once under clearly labelled clinical sectio
   assert.ok(html.includes("Cervical findings") && html.includes("Associated symptoms"));
 });
 
-test("examination tabs expose each area state and binary findings remain in two columns", () => {
+test("body map has six accessible, data-driven markers and a six-area progress count", () => {
   const exam = { ...readObstetricExamination(null), pallor: "No", edema: "No", uterineActivity: "Irritable", pvPerformed: "Deferred" };
   const html = renderToStaticMarkup(<ObstetricExamination value={exam} onChange={() => {}} />);
-  const tabs = html.split('aria-label="Examination areas"')[1].split("</nav>")[0];
-  assert.equal((tabs.match(/aria-pressed=/g) ?? []).length, 6);
-  for (const status of [" · Normal", " · Abnormal", " · Not recorded", " · Deferred"]) assert.ok(tabs.includes(status));
-  const pallor = html.split('data-testid="obstetric-pallor"')[1].split("</fieldset>")[0];
-  assert.ok(pallor.includes("grid-cols-2"));
-  assert.ok(!pallor.includes("sm:grid-cols-3"));
-  assert.ok(!html.includes("Tap a circle to jump to that area"));
+  for (const label of ["General: Normal", "Abdomen: Abnormal", "Fetal: Not recorded", "Leakage: Not recorded", "Speculum: Not recorded", "PV: Deferred"]) {
+    assert.ok(html.includes(`aria-label="${label}"`));
+  }
+  assert.ok(html.includes("3") && html.includes("of 6 areas documented"));
+  assert.ok(!html.includes("Mark every area normal"));
   assert.ok(html.includes('aria-label="Note from examination"'));
   assert.ok(html.includes('hidden=""') && html.includes('aria-label="Examination areas"'));
 });
