@@ -60,7 +60,14 @@ export function registerIcdRoutes(app: Express, authenticate: (req: Request, res
       confirmedBy: userId, confirmedAt: new Date().toISOString(),
       diagnoses: diagnoses.map((selection) => {
         const code = codes.find((item) => item.code === selection.code)!;
-        return { code: code.code, title: code.title, release: code.release, system: "WHO ICD-10" as const, primary: selection.primary };
+        return {
+          code: code.code,
+          title: code.title,
+          release: code.release,
+          system: "WHO ICD-10" as const,
+          primary: selection.primary,
+          ...(selection.certainty ? { certainty: selection.certainty } : {}),
+        };
       }),
     };
     const [saved] = await db.insert(encounterDiagnoses).values(record).onConflictDoUpdate({

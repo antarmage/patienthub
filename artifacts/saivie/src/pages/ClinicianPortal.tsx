@@ -767,6 +767,7 @@ export default function ClinicianPortal() {
       days,
       trimester,
       dueDate: dueDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }),
+      dueDateShort: dueDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit', timeZone: 'UTC' }),
     };
   }, [selectedPatient?.lmp]);
 
@@ -1431,10 +1432,10 @@ export default function ClinicianPortal() {
   ].filter((value) => !/^(?:Surgical|Medical|Medicines|Allergies):\s*$/.test(value)).join(' · ');
   const patientVitals = activeAppointment?.vitals || selectedPatient?.appointmentVitals || {};
   const railVitalsSummary = [
-    patientVitals.bp || selectedPatient?.bp ? `BP ${patientVitals.bp || selectedPatient.bp}` : '',
+    patientVitals.bp ? `BP ${patientVitals.bp}` : '',
     patientVitals.pulse ? `Pulse ${patientVitals.pulse} bpm` : '',
-    patientVitals.weight || selectedPatient?.weight ? `Weight ${patientVitals.weight || selectedPatient.weight} kg` : '',
-    patientVitals.temp ? `Temp ${patientVitals.temp}°C` : '',
+    patientVitals.weight ? `Weight ${patientVitals.weight} kg` : '',
+    patientVitals.temp || patientVitals.temperature ? `Temp ${patientVitals.temp || patientVitals.temperature}°C` : '',
   ].filter(Boolean).join(', ');
   const displayedPatientAge = patientAge(surveyPatient || {}, indiaToday(), [...visitHistory, ...(appointmentHistoryQuery.data || [])]);
   const hpvClinicStatus = useHpvClinicStatuses([selectedPatient?.id]);
@@ -1513,7 +1514,10 @@ export default function ClinicianPortal() {
   const planCopilotSuggestionsForVisit = labResultsQuery.isSuccess
     ? planCopilotSuggestions(flaggedCopilotLabs, planAvailableTestOptions, orderedConsultationTests, soapPlanDraft)
     : [];
-  const consultationPlanItemCount = orderedConsultationTests.length + consultationVisitMedicines.length + (soapPlanDraft.trim() ? 1 : 0);
+  const planTestSuggestions = planCopilotSuggestionsForVisit.filter((suggestion) => suggestion.kind === "test");
+  const planFollowUpSuggestions = planCopilotSuggestionsForVisit.filter((suggestion) => suggestion.kind === "follow-up");
+  const planAdviceItemCount = soapPlanDraft.split(/\r?\n/).filter((line) => line.trim()).length;
+  const consultationPlanItemCount = orderedConsultationTests.length + consultationVisitMedicines.length + planAdviceItemCount;
   const selectedInvestigations = new Set(orderedConsultationTests);
   const assessmentDraft = readAssessment(assessmentVisit?.assessmentDetails, soapAssessmentDraft || assessmentVisit?.assessment || assessmentVisit?.diagnosis || "");
   const consultationAssessmentText = assessmentText(assessmentDraft);
@@ -2077,7 +2081,7 @@ export default function ClinicianPortal() {
           method: "PUT",
           body: JSON.stringify({
             ...(diagnosisAppointmentId ? { appointmentId: diagnosisAppointmentId } : { visitId: savedVisit.id }),
-            diagnoses: selectedDiagnoses.map(({ code, primary }) => ({ code, primary })),
+            diagnoses: selectedDiagnoses.map(({ code, primary, certainty }) => ({ code, primary, ...(certainty ? { certainty } : {}) })),
           }),
         });
         await queryClient.invalidateQueries({ queryKey: ["confirmed-diagnoses", selectedPatient.id] });
@@ -4824,18 +4828,18 @@ export default function ClinicianPortal() {
                   </Avatar>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{selectedPatient.name}</p>
-                    <p className="mt-0.5 text-[11px] text-white/70">{displayedPatientAge !== null ? `${displayedPatientAge}y` : 'Age not recorded'} · {selectedPatient.patientType || 'Patient'}</p>
+                    <p className="mt-0.5 text-[11px] text-white/70">{displayedPatientAge !== null ? `${displayedPatientAge}y` : 'Age not recorded'} · {showPregnancyContext ? 'Pregnant' : selectedPatient.patientType || 'Patient'}</p>
                   </div>
                 </div>
                 <div className="mt-4 border-y border-white/20 py-4">
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-4">
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">{pregnancyContext ? 'Dating' : 'LMP'}</dt>
+                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">{pregnancyContext ? 'POG' : 'LMP'}</dt>
                       <dd className="mt-1 text-[13px] font-medium">{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d` : selectedPatient.lmp ? String(selectedPatient.lmp).slice(0, 10) : '—'}</dd>
                     </div>
                     <div>
                       <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">{pregnancyContext ? 'EDD' : 'Cycle'}</dt>
-                      <dd className="mt-1 truncate text-[13px] font-medium">{pregnancyContext?.dueDate ? pregnancyContext.dueDate.slice(0, 10) : selectedPatient.cycleLength ? `${selectedPatient.cycleLength} days` : '—'}</dd>
+                      <dd className="mt-1 truncate text-[13px] font-medium">{pregnancyContext?.dueDateShort || (selectedPatient.cycleLength ? `${selectedPatient.cycleLength} days` : '—')}</dd>
                     </div>
                     <div>
                       <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">G / P</dt>
@@ -4851,23 +4855,20 @@ export default function ClinicianPortal() {
                   <p className="text-[10px] font-semibold uppercase tracking-wide">Allergy</p>
                   <p className="mt-1 line-clamp-2 text-[13px] font-semibold">{displayHistoryValue(recordHistory.allergies) || 'None recorded'}</p>
                 </div>
-                <div className="mt-3 rounded-xl bg-[#FEFAF6] p-3 text-[#2A2622]">
+                <section className="mt-3 rounded-xl bg-[#FEFAF6] p-3 text-[#2A2622]" aria-label="Today's vitals" data-testid="consultation-patient-rail-vitals">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E655F]">Today’s vitals</p>
-                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-4">
-                    <div><dt className="text-[11px] text-[#6E655F]">BP</dt><dd className="text-[13px] font-semibold">{patientVitals.bp || selectedPatient.bp || '—'}</dd></div>
-                    <div><dt className="text-[11px] text-[#6E655F]">Pulse</dt><dd className="text-[13px] font-semibold">{patientVitals.pulse ? `${patientVitals.pulse} bpm` : '—'}</dd></div>
-                    <div><dt className="text-[11px] text-[#6E655F]">Weight</dt><dd className="text-[13px] font-semibold">{patientVitals.weight || selectedPatient.weight ? `${patientVitals.weight || selectedPatient.weight} kg` : '—'}</dd></div>
-                    <div><dt className="text-[11px] text-[#6E655F]">Temp</dt><dd className="text-[13px] font-semibold">{patientVitals.temp || patientVitals.temperature ? `${patientVitals.temp || patientVitals.temperature}°C` : '—'}</dd></div>
+                  <dl className="mt-3 grid grid-cols-2 gap-2">
+                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">BP</dt><dd className="text-[13px] font-semibold">{patientVitals.bp || '—'}</dd></div>
+                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">Pulse</dt><dd className="text-[13px] font-semibold">{patientVitals.pulse || '—'}</dd></div>
+                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">Weight</dt><dd className="text-[13px] font-semibold">{patientVitals.weight ? `${patientVitals.weight} kg` : '—'}</dd></div>
+                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">Temp</dt><dd className="text-[13px] font-semibold">{patientVitals.temp || patientVitals.temperature ? `${patientVitals.temp || patientVitals.temperature}°C` : '—'}</dd></div>
                   </dl>
                   {railVitalsSummary && <button type="button" className="mt-2 border-t border-slate-100 pt-2 text-left text-[9px] font-semibold text-saivie-teal hover:underline" onClick={() => {
                     setSoapObjectiveDraft((current) => [current, railVitalsSummary].filter(Boolean).join('\n'));
                     toast({ title: 'Vitals added to examination' });
                   }}>+ Add to exam</button>}
-                </div>
-                <div className="mt-auto space-y-1.5 pt-4 text-[11px] text-white/70">
-                  <p>Last visit · {previousVisit?.date ? String(previousVisit.date).slice(0, 10) : 'No previous visit'}</p>
-                  <p>{activeContextMedications.length} active medicines</p>
-                </div>
+                </section>
+                <p className="mt-auto pt-4 text-[11px] text-white/70">Last visit {previousVisit?.date ? new Date(previousVisit.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'not recorded'} · {activeContextMedications.length} active medicines</p>
               </aside>
             )}
             {/* 1. STICKY PATIENT CONTEXT HEADER */}
@@ -5412,45 +5413,65 @@ export default function ClinicianPortal() {
                         <div className={activeConsultationScreenIndex === 2 ? "space-y-3" : "hidden"} data-testid="consultation-plan-screen">
                           <header className="flex flex-wrap items-end justify-between gap-2">
                             <h2 className="font-serif text-2xl font-semibold text-saivie-plum">Assessment &amp; plan</h2>
-                            <p className="text-xs text-saivie-plum">Review the record and document your clinical decisions.</p>
+                            <p className="text-xs text-saivie-plum">Review chart-backed suggestions. You decide what stays.</p>
                           </header>
                           <IcdDiagnosisEditor key={diagnosisKey} items={selectedDiagnoses}
                             onChange={(items) => setIcdEdits({ key: diagnosisKey, items })}
                             loading={diagnosisHistoryQuery.isLoading}
                             error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}
                             retry={() => { void diagnosisHistoryQuery.refetch(); }} />
-                          <div className="grid gap-3 md:grid-cols-3" data-testid="consultation-plan-orders">
-                            <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
-                              <div className="flex items-center justify-between gap-2">
-                                <h3 className="text-sm font-semibold text-saivie-plum">Tests</h3>
-                                <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={() => setPatientDetailTab('investigations')}>+ Add</Button>
-                              </div>
-                              {orderedConsultationTests.length ? <ul className="space-y-1.5">{orderedConsultationTests.map((test) =>
-                                <li key={test}><button type="button" aria-label={`Remove ${test} from plan`} onClick={() => toggleInvestigation(test)}
-                                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-[#B99AAF] bg-[#F4E8EE] px-3 py-2 text-left text-xs font-semibold text-[#6A3B5C]">
-                                  <span className="min-w-0">{test}</span><Check className="h-3.5 w-3.5 shrink-0" />
-                                </button></li>)}</ul> : <p className="text-xs text-saivie-plum">No tests selected for this visit.</p>}
-                              {consultationTests !== null && !consultationNoteSaved && <p className="text-[10px] text-saivie-plum">Save the consultation to keep changes.</p>}
-                            </section>
+                          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" data-testid="consultation-plan-orders">
+                            <div className="space-y-3">
+                              <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
+                                <div className="flex items-center justify-between gap-2">
+                                  <h3 className="text-sm font-semibold text-saivie-plum">Tests</h3>
+                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={() => setPatientDetailTab('investigations')}>+ Add</Button>
+                                </div>
+                                {orderedConsultationTests.length > 0 && <ul className="space-y-1.5">{orderedConsultationTests.map((test) =>
+                                  <li key={test}><button type="button" aria-label={`Remove ${test} from plan`} onClick={() => toggleInvestigation(test)}
+                                    className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-[#B99AAF] bg-[#F4E8EE] px-3 py-2 text-left text-xs font-semibold text-[#6A3B5C]">
+                                    <span className="min-w-0">{test}</span><Check className="h-3.5 w-3.5 shrink-0" />
+                                  </button></li>)}</ul>}
+                                {planTestSuggestions.filter((suggestion) => !selectedInvestigations.has(suggestion.testName)).map((suggestion) =>
+                                  <button key={suggestion.id} type="button" aria-pressed={false} aria-label={`Add suggested test ${suggestion.testName}`}
+                                    onClick={() => toggleInvestigation(suggestion.testName)}
+                                    className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-dashed border-[#B99AAF] bg-[#FFFBF7] px-3 py-2 text-left text-xs text-[#6A3B5C]"
+                                    data-testid="consultation-plan-test-suggestion">
+                                    <span className="min-w-0"><span className="block font-semibold">{suggestion.title}</span><span className="mt-0.5 block text-[10px] text-[#6E655F]">{suggestion.context}</span></span>
+                                    <Plus className="h-3.5 w-3.5 shrink-0" />
+                                  </button>)}
+                                {!orderedConsultationTests.length && !planTestSuggestions.length && <p className="text-xs text-saivie-plum">No tests selected or suggested for this visit.</p>}
+                                {consultationTests !== null && !consultationNoteSaved && <p className="text-[10px] text-saivie-plum">Save the consultation to keep changes.</p>}
+                              </section>
 
-                            <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Medicines" data-testid="consultation-plan-medicines">
-                              <div className="flex items-center justify-between gap-2">
-                                <h3 className="text-sm font-semibold text-saivie-plum">Medicines</h3>
-                                <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openMedicine}>+ Add</Button>
-                              </div>
-                              <p className="text-[10px] text-[#974946]">Allergy record: {displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
-                              {consultationVisitMedicines.length ? <ul className="space-y-1.5">{consultationVisitMedicines.map((medicine, index) =>
-                                <li key={`${medicine.name}-${index}`} className="rounded-xl border border-saivie-border bg-[#FFFBF7] px-3 py-2 text-xs text-saivie-plum">
-                                  <span className="font-semibold">{medicine.name}</span>
-                                  {([medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).length > 0) && <span className="mt-0.5 block">{[medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).join(' · ')}</span>}
-                                </li>)}</ul> : <p className="text-xs text-saivie-plum">No medicines recorded for this visit.</p>}
-                              {medicationsQuery.isLoading && <p role="status" className="text-[10px] text-saivie-plum">Loading current medication list…</p>}
-                              {medicationsQuery.isError && <p role="alert" className="text-[10px] text-rose-700">Could not load current medications. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
-                              {medicationsQuery.isSuccess && activeContextMedications.length > 0 && <p className="border-t border-saivie-border pt-2 text-[10px] text-saivie-plum"><span className="font-semibold">Active on file:</span> {activeContextMedications.map((medication: { name?: string }) => medication.name).filter(Boolean).join(' · ')}</p>}
-                            </section>
+                              <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Medicines" data-testid="consultation-plan-medicines">
+                                <div className="flex items-center justify-between gap-2">
+                                  <h3 className="text-sm font-semibold text-saivie-plum">Medicines</h3>
+                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openMedicine}>+ Add</Button>
+                                </div>
+                                <p className="text-[10px] text-[#974946]">Allergy record: {displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
+                                {consultationVisitMedicines.length ? <ul className="space-y-1.5">{consultationVisitMedicines.map((medicine, index) =>
+                                  <li key={`${medicine.name}-${index}`} className="rounded-xl border border-saivie-border bg-[#FFFBF7] px-3 py-2 text-xs text-saivie-plum">
+                                    <span className="font-semibold">{medicine.name}</span>
+                                    {([medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).length > 0) && <span className="mt-0.5 block">{[medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).join(' · ')}</span>}
+                                  </li>)}</ul> : <p className="text-xs text-saivie-plum">No medicines recorded for this visit.</p>}
+                                {medicationsQuery.isLoading && <p role="status" className="text-[10px] text-saivie-plum">Loading current medication list…</p>}
+                                {medicationsQuery.isError && <p role="alert" className="text-[10px] text-rose-700">Could not load current medications. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
+                                {medicationsQuery.isSuccess && activeContextMedications.length > 0 && <p className="border-t border-saivie-border pt-2 text-[10px] text-saivie-plum"><span className="font-semibold">Active on file:</span> {activeContextMedications.map((medication: { name?: string }) => medication.name).filter(Boolean).join(' · ')}</p>}
+                              </section>
+                            </div>
 
                             <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Follow-up and advice" data-testid="consultation-plan-follow-up">
                               <h3 className="text-sm font-semibold text-saivie-plum">Follow-up &amp; advice</h3>
+                              {planFollowUpSuggestions.map((suggestion) =>
+                                <button key={suggestion.id} type="button" aria-pressed={suggestion.added}
+                                  aria-label={`${suggestion.added ? "Remove" : "Add"} follow-up: ${suggestion.title}`}
+                                  onClick={() => toggleCopilotFollowUp(suggestion.text)}
+                                  className={`flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${suggestion.added ? 'border-[#B99AAF] bg-[#F4E8EE] font-semibold text-[#6A3B5C]' : 'border-dashed border-[#B99AAF] bg-[#FFFBF7] text-[#6A3B5C]'}`}
+                                  data-testid="consultation-plan-follow-up-suggestion">
+                                  <span className="min-w-0"><span className="block font-semibold">{suggestion.title}</span><span className="mt-0.5 block text-[10px] font-normal text-[#6E655F]">{suggestion.context}</span></span>
+                                  {suggestion.added ? <Check className="h-3.5 w-3.5 shrink-0" /> : <Plus className="h-3.5 w-3.5 shrink-0" />}
+                                </button>)}
                               <Textarea value={soapPlanDraft} onChange={(event) => setSoapPlanDraft(event.target.value)}
                                 placeholder="Document follow-up, advice, and safety-netting for this visit."
                                 className="min-h-[120px] resize-y border-saivie-border bg-[#FFFBF7] text-xs" data-testid="input-consultation-plan" />
@@ -5606,6 +5627,7 @@ export default function ClinicianPortal() {
                           <span className="rounded-md bg-saivie-sage px-2 py-1 text-[10px] font-semibold text-saivie-teal">{item.code}</span>
                           <span className="min-w-0 flex-1 text-xs font-medium text-saivie-plum">{item.title}</span>
                           {item.primary && <span className="shrink-0 rounded-full bg-[#252822] px-2 py-1 text-[9px] font-semibold text-white">★ Primary</span>}
+                          {item.certainty && <span className="shrink-0 rounded-full bg-saivie-surface-muted px-2 py-1 text-[9px] font-semibold text-saivie-plum">{item.certainty}</span>}
                         </li>)}</ul> : <p className="mt-2 text-xs text-saivie-plum">No coded diagnoses selected.</p>}
                         {assessmentDraft.status && <p className="mt-2 text-[10px] text-saivie-plum">Assessment status · <span className="font-semibold">{assessmentDraft.status}</span></p>}
                       </div>

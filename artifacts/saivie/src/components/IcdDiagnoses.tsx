@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
-import type { DiagnosisEncounter, IcdCatalogEntry, IcdDiagnosis } from "../../../../lib/db/src/icd";
+import { diagnosisCertaintyValues, type DiagnosisEncounter, type IcdCatalogEntry, type IcdDiagnosis } from "../../../../lib/db/src/icd";
 
 export async function clinicalRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const token = sessionStorage.getItem("billing_staff_token");
@@ -46,7 +46,7 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h3 className="font-semibold text-saivie-plum">Diagnoses · WHO ICD-10</h3>
-        <p className="mt-1 text-xs text-saivie-plum">Search the local ICD-10 catalog (2+ characters). Choose one primary diagnosis and save to confirm; clinical impression and certainty are recorded separately.</p>
+        <p className="mt-1 text-xs text-saivie-plum">Search the local ICD-10 catalog (2+ characters). Choose one primary diagnosis and set certainty when appropriate.</p>
       </div>
       <Input aria-label="Search ICD-10 code or diagnosis" placeholder="+ Search ICD-10 code or diagnosis" value={search} maxLength={120} disabled={disabled} onChange={(event) => setSearch(event.target.value)} className="sm:max-w-[390px]" />
     </div>
@@ -70,6 +70,15 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
         {item.primary ? "★ Primary" : "☆ Make primary"}
       </label>
       <span className="min-w-0 flex-1"><strong>{item.code}</strong> - {item.title}</span>
+      <select aria-label={`Certainty for ${item.code}`} value={item.certainty || ""} disabled={disabled}
+        onChange={(event) => {
+          const certainty = diagnosisCertaintyValues.find((value) => value === event.target.value);
+          onChange(items.map((entry) => entry.code === item.code ? { ...entry, certainty } : entry));
+        }}
+        className="h-8 rounded-full border border-saivie-border bg-saivie-ivory px-2 text-[10px] font-semibold text-saivie-plum">
+        <option value="">Set certainty</option>
+        {diagnosisCertaintyValues.map((certainty) => <option key={certainty} value={certainty}>{certainty[0].toUpperCase()}{certainty.slice(1)}</option>)}
+      </select>
       <Button size="sm" variant="ghost" aria-label={`Remove diagnosis ${item.code}`} disabled={disabled} onClick={() => {
         const remaining = items.filter((entry) => entry.code !== item.code);
         onChange(remaining.map((entry, index) => ({ ...entry, primary: item.primary ? index === 0 : entry.primary })));
@@ -87,7 +96,7 @@ export function DiagnosisHistory({ patientId, pregnancy = false, onAdd }: { pati
     {query.isError && <p role="alert" className="text-sm text-rose-700">{query.error.message} <Button variant="outline" size="sm" onClick={() => void query.refetch()}>Retry</Button></p>}
     {query.data?.filter((encounter) => encounter.diagnoses.length).map((encounter) => <div key={encounter.id} className="border-t border-saivie-border pt-2 text-sm">
       <p className="text-xs text-saivie-plum">{new Date(encounter.confirmedAt).toLocaleString()} · {encounter.appointmentId ? `Appointment ${encounter.appointmentId}` : `Visit ${encounter.visitId}`}</p>
-      {encounter.diagnoses.map((item) => <p key={item.code}><strong>{item.code}</strong> - {item.title} <span className="text-xs text-saivie-plum">({item.primary ? "Primary" : "Secondary"} · {item.system} {item.release})</span></p>)}
+      {encounter.diagnoses.map((item) => <p key={item.code}><strong>{item.code}</strong> - {item.title} <span className="text-xs text-saivie-plum">({item.primary ? "Primary" : "Secondary"}{item.certainty ? ` · ${item.certainty}` : ""} · {item.system} {item.release})</span></p>)}
     </div>)}
     {query.isSuccess && !query.data.some((encounter) => encounter.diagnoses.length) && <>
       <RecordScenarioIllustration scenario="diagnoses" pregnancy={pregnancy} decorative onAdd={onAdd} actionLabel="Record diagnosis in consultation" />

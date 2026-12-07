@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 
 const source = readFileSync(new URL("./ClinicianPortal.tsx", import.meta.url), "utf8");
+const diagnosisEditorSource = readFileSync(new URL("../components/IcdDiagnoses.tsx", import.meta.url), "utf8");
 const navigationStyles = readFileSync(new URL("../components/portal-navigation.css", import.meta.url), "utf8");
 const file = ts.createSourceFile("ClinicianPortal.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const nodes: ts.Node[] = [];
@@ -86,6 +87,21 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
 });
 
+test("consultation patient rail keeps today's vitals visible independently of the workflow step", () => {
+  const vitalsIndex = source.indexOf('data-testid="consultation-patient-rail-vitals"');
+  const railStart = source.lastIndexOf("<aside", vitalsIndex);
+  const railEnd = source.indexOf("</aside>", vitalsIndex);
+  const rail = source.slice(railStart, railEnd);
+
+  assert.ok(vitalsIndex >= 0);
+  assert.ok(railStart >= 0);
+  assert.ok(railEnd > railStart);
+  assert.match(rail, /aria-label="Patient context"/);
+  assert.match(rail, /Today’s vitals/);
+  for (const vital of ["BP", "Pulse", "Weight", "Temp"]) assert.ok(rail.includes(`>${vital}</dt>`), vital);
+  assert.doesNotMatch(rail, /consultationStep|activeConsultationScreenIndex|consultationReviewOpen/);
+});
+
 test("Copilot keeps clinical actions clinician-controlled without the removed evidence panel", () => {
   assert.match(source, /consultationCopilotRoles\[consultationStep\]\.title/);
   assert.match(source, /data-testid="consultation-copilot-stage-role"/);
@@ -140,8 +156,14 @@ test("Reason screen presents the complaint, duration, red flags, symptoms and re
 test("Assessment & plan presents diagnoses and actionable plan cards without the impression panel", () => {
   assert.match(source, /data-testid="consultation-plan-screen"/);
   assert.match(source, /Assessment &amp; plan/);
+  assert.match(source, /Review chart-backed suggestions\. You decide what stays\./);
+  assert.match(source, /lg:grid-cols-\[minmax\(0,1\.65fr\)_minmax\(0,1fr\)\]/);
   assert.match(source, /<IcdDiagnosisEditor/);
+  assert.match(diagnosisEditorSource, /aria-label=\{`Certainty for \$\{item\.code\}`\}/);
+  assert.match(diagnosisEditorSource, /diagnosisCertaintyValues\.map/);
   assert.match(source, /aria-label="Tests"[^>]*data-testid="consultation-plan-tests"/);
+  assert.match(source, /data-testid="consultation-plan-test-suggestion"/);
+  assert.match(source, /data-testid="consultation-plan-follow-up-suggestion"/);
   assert.match(source, /toggleInvestigation\(test\)/);
   assert.match(source, /aria-label="Medicines"[^>]*data-testid="consultation-plan-medicines"/);
   assert.match(source, /onClick=\{openMedicine\}/);
