@@ -63,7 +63,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /Next: \$\{consultationScreens\[activeConsultationScreenIndex \+ 1\]\.label\}/);
   assert.match(source, /data-testid="consultation-ipad-navigation"/);
   assert.match(source, /w-\[240px\].*bg-\[#4A2A40\] px-\[18px\] py-5 text-white md:flex/);
-  assert.match(source, /patientDetailTab === 'consultation' \? 'md:pl-\[240px\]' : isPatientOverview \? 'md:pl-\[184px\]'/);
+  assert.match(source, /patientDetailTab === 'consultation' \? 'md:pl-\[240px\]' : patientDetailTab === 'summary' && isPatientOverview \? 'md:pl-\[340px\]' : isPatientOverview \? 'md:pl-\[184px\]'/);
   assert.match(source, /activeConsultationScreenIndex === index \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
   assert.match(source, /h-12 shrink-0 rounded-xl bg-\[#252822\] px-5 text-base/);
   assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
@@ -104,7 +104,7 @@ test("consultation patient rail keeps today's vitals visible independently of th
 test("vitals trend graphs are limited to Summary, not consultation steps", () => {
   assert.doesNotMatch(source, /ConsultationVitalsTrends|consultation-vitals-trends/);
   assert.match(source, /data-testid="consultation-mobile-todays-vitals"/);
-  assert.match(source, /patientDetailTab === 'summary' && <Card[^]*?<VitalsSparklineGrid/);
+  assert.match(source, /patientDetailTab === 'summary' && <VitalsSparklineGrid/);
   assert.match(source, /patientDetailTab === 'summary' && <PatientSummaryDashboard/);
 });
 

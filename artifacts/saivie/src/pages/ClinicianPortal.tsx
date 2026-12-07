@@ -4747,9 +4747,9 @@ export default function ClinicianPortal() {
 
         {/* PATIENT DETAIL VIEW */}
         {activeView === 'patient_detail' && selectedPatient && (
-          <div className={`flex-1 flex flex-col overflow-hidden z-0 relative ${patientDetailTab === 'consultation' ? 'md:pl-[240px]' : isPatientOverview ? 'md:pl-[184px]' : ''}`} data-testid="patient-workspace">
+          <div className={`flex-1 flex flex-col overflow-hidden z-0 relative ${patientDetailTab === 'consultation' ? 'md:pl-[240px]' : patientDetailTab === 'summary' && isPatientOverview ? 'md:pl-[340px]' : isPatientOverview ? 'md:pl-[184px]' : ''}`} data-testid="patient-workspace">
             {isPatientOverview && patientDetailTab !== 'consultation' && (
-              <aside className="absolute inset-y-0 left-0 z-20 hidden w-[184px] flex-col overflow-y-auto bg-saivie-plum p-3 text-white md:flex" data-testid="consultation-patient-rail" aria-label="Patient context">
+              <aside className={`absolute inset-y-0 left-0 z-20 hidden flex-col overflow-y-auto bg-saivie-plum text-white md:flex ${patientDetailTab === 'summary' ? 'w-[340px] px-6 py-7' : 'w-[184px] p-3'}`} data-testid="consultation-patient-rail" aria-label="Patient context">
                 <div className="flex items-start justify-between gap-2 p-2">
                   <Avatar className="h-8 w-8"><AvatarFallback className="bg-saivie-ivory text-xs font-semibold text-saivie-teal">{getInitials(selectedPatient.name)}</AvatarFallback></Avatar>
                   <button type="button" onClick={() => setActiveView('patient_list')} className="text-[11px] font-medium text-white">View all <ArrowUpRight className="inline h-3 w-3" /></button>
@@ -4771,12 +4771,7 @@ export default function ClinicianPortal() {
                   <span className="mt-1.5 block text-xs">{selectedPatient.riskScore?.level || (selectedPatient.status === 'High Risk' ? 'High' : 'Not recorded')}</span>
                   {(selectedPatient.riskScore?.summary || selectedPatient.riskScore?.factors?.[0]?.factor) && <span className="mt-1 block text-[10px] line-clamp-3">{selectedPatient.riskScore.summary || selectedPatient.riskScore.factors[0].factor}</span>}
                 </button>
-                {patientDetailTab === 'summary' && <Card className="mb-3 rounded-lg border-saivie-border bg-saivie-ivory p-3 shadow-none">
-                  <VitalsSparklineGrid vitals={activeAppointment?.vitals || selectedPatient.appointmentVitals || null} bpLogs={[...trendBpLogs].reverse()} weightLogs={[...trendWeightLogs].reverse()} onAdoptVitals={(summary) => {
-                    setSoapObjectiveDraft((current) => [current, summary].filter(Boolean).join('\n'));
-                    toast({ title: 'Vitals added to examination' });
-                  }} />
-                </Card>}
+                {patientDetailTab === 'summary' && <VitalsSparklineGrid className="mb-3" vitals={activeAppointment?.vitals || selectedPatient.appointmentVitals || null} />}
                 <Card className="rounded-lg border-saivie-border bg-saivie-ivory shadow-none">
                   <CardHeader className="px-3 py-3"><CardTitle className="text-xs text-saivie-teal">Key Clinical Context</CardTitle></CardHeader>
                   <CardContent className="space-y-1 px-2 pb-3">

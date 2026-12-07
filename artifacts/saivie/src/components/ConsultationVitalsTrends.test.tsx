@@ -22,15 +22,18 @@ it("shows an explicit empty trend instead of sample chart data", () => {
   assert.ok(!html.includes('data-testid="consultation-bp-chart"'));
 });
 
-it("does not invent a temperature or normal findings when rail vitals are missing", () => {
-  const html = renderToStaticMarkup(<VitalsSparklineGrid onAdoptVitals={() => {}} />);
-  assert.ok(html.includes("Not recorded"));
+it("renders Summary check-in vitals in the reference card layout without trend or note controls", () => {
+  const html = renderToStaticMarkup(<VitalsSparklineGrid />);
+  assert.ok(html.includes("CHECK-IN VITALS"));
+  assert.ok(html.includes("summary-check-in-vitals"));
+  assert.ok(html.includes("—"));
   assert.ok(!html.includes("98.4"));
-  assert.ok(!html.includes("Normal range"));
-  assert.ok(!html.includes("Afebrile"));
-  assert.ok(html.includes("disabled"));
-  const recorded = renderToStaticMarkup(<VitalsSparklineGrid vitals={{ bp: "120/80", temp: 98.4 }} />);
-  assert.ok(recorded.includes("120/80"));
-  assert.ok(recorded.includes("98.4"));
-  assert.ok(recorded.includes("Afebrile"));
+  const recorded = renderToStaticMarkup(
+    <VitalsSparklineGrid vitals={{ bp: "118/76", pulse: 82, weight: 68, temp: null, temperature: 36.8 }} />,
+  );
+  for (const value of ["118/76", "mmHg", "82", "BPM", "68", "kg", "36.8", "°C"]) {
+    assert.ok(recorded.includes(value), value);
+  }
+  assert.ok(!recorded.includes("Adopt Vitals"));
+  assert.ok(!recorded.includes("SpO₂"));
 });
