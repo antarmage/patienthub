@@ -155,4 +155,6 @@ test("body map has six accessible, data-driven markers and a six-area progress c
   assert.ok(!html.includes("Mark every area normal"));
   assert.ok(html.includes('aria-label="Note from examination"'));
   assert.ok(html.includes('hidden=""') && html.includes('aria-label="Examination areas"'));
+  assert.ok(html.includes('viewBox="0 0 300 450"'));
+  assert.ok(html.includes("md:grid-cols-[185px_minmax(0,1fr)]"));
 });

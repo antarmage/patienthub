@@ -80,7 +80,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /aria-label="Needs your attention"/);
   assert.match(source, /data-testid="consultation-review"/);
   assert.match(source, /data-testid="consultation-review-bar"/);
-  assert.match(source, /Back to Plan/);
+  assert.match(source, /Edit plan/);
   assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
@@ -117,4 +117,32 @@ test("Reason screen presents the complaint, duration, red flags, symptoms and re
   assert.match(source, /updateReasonNoteSection\('Duration'/);
   assert.match(source, /updateReasonNoteSection\('Red flags selected'/);
   assert.match(source, /updateReasonNoteSection\('Symptoms selected'/);
+});
+
+test("Assessment & plan presents diagnosis and actionable plan cards while preserving evidence review", () => {
+  assert.match(source, /data-testid="consultation-plan-screen"/);
+  assert.match(source, /Assessment &amp; plan/);
+  assert.match(source, /aria-label="Tests"[^>]*data-testid="consultation-plan-tests"/);
+  assert.match(source, /toggleInvestigation\(test\)/);
+  assert.match(source, /aria-label="Medicines"[^>]*data-testid="consultation-plan-medicines"/);
+  assert.match(source, /onClick=\{openMedicine\}/);
+  assert.match(source, /aria-label="Follow-up and advice"[^>]*data-testid="consultation-plan-follow-up"/);
+  assert.match(source, /data-testid="consultation-assessment-details"/);
+  assert.match(source, /data-testid="input-consultation-plan"/);
+  assert.match(source, /changes are saved with the consultation note/);
+  assert.match(source, /const focusConsultationAssessment = \(\) =>/);
+  assert.match(source, /if \(details\) details\.open = true/);
+});
+
+test("Review & finish uses record-backed checks and saves before completing the visit", () => {
+  assert.match(source, /aria-label="Check before you sign"/);
+  assert.match(source, /data-testid="consultation-review-save-status"/);
+  assert.match(source, /reviewedFlaggedResultCount/);
+  assert.match(source, /The record lists \{stoppedFolicAcidMedication\.name\} as/);
+  assert.match(source, /onClick=\{openConsultationEvidenceReview\}/);
+  assert.match(source, /onClick=\{reviewMedicationHistory\}/);
+  assert.match(source, /if \(consultationCanSave && !consultationNoteSaved && !\(await saveConsultationNote\(\)\)\) return/);
+  assert.match(source, /Retry diagnosis history before signing/);
+  assert.doesNotMatch(source, /No clash with penicillin allergy|both have a plan/);
+  assert.match(source, /title="Patient delivery is not available in this workflow"/);
 });

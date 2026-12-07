@@ -49,7 +49,7 @@ import { receptionRequest } from "@/lib/authenticatedFetch";
 import { ConsultationAssessment } from "@/components/ConsultationAssessment";
 import { ConceptionHistory } from "@/components/ConceptionHistory";
 import { conceptionHistory } from "@/lib/conceptionHistory";
-import { assembleEvidence, assessmentText, readAssessment, type AssessmentDraft } from "@/lib/consultationAssessment";
+import { assembleEvidence, assessmentText, evidenceKey, readAssessment, type AssessmentDraft } from "@/lib/consultationAssessment";
 import { PatientReportsList, ReportViewButton, reportFileLink, reportKind } from "@/components/PatientReports";
 import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
 import { fetchDirectoryAppointments, directoryPatientIds, type DirectoryAppointment } from "@/lib/patientDirectory";
@@ -1464,6 +1464,14 @@ export default function ClinicianPortal() {
     });
   };
   const orderedConsultationTests = consultationTests ?? visitTests(assessmentVisit);
+  const consultationVisitMedicines = visitMedicines(assessmentVisit);
+  const stoppedFolicAcidMedication = medicationsQuery.isSuccess
+    ? pastMedicationRecords.find((medication: { name?: string; status?: string }) =>
+      /folic acid|folate/i.test(medication.name || "") &&
+      /stopped|discontinued|inactive/i.test(medication.status || ""))
+    : undefined;
+  const folicAcidIncludedInVisitPrescription = consultationVisitMedicines.some((medicine) => /folic acid|folate/i.test(medicine.name));
+  const consultationPlanItemCount = orderedConsultationTests.length + consultationVisitMedicines.length + (soapPlanDraft.trim() ? 1 : 0);
   const selectedInvestigations = new Set(orderedConsultationTests);
   const assessmentDraft = assessmentEdits?.key === consultationSurveyKey ? assessmentEdits.draft
     : readAssessment(assessmentVisit?.assessmentDetails, soapAssessmentDraft || assessmentVisit?.assessment || assessmentVisit?.diagnosis || "");
@@ -1486,6 +1494,10 @@ export default function ClinicianPortal() {
     const link = document && reportFileLink(selectedPatient.id, document);
     return link ? { ...fact, href: link.url } : { ...fact, value: "Report record only; original file not available" };
   });
+  const reviewedFlaggedResultCount = flaggedLabResults.filter((result: { id: number }) => {
+    const fact = evidenceFacts.find((item) => item.id === `lab:${result.id}`);
+    return fact && assessmentDraft.evidence.some((review) => review.reviewed && evidenceKey(review) === evidenceKey(fact));
+  }).length;
   const assessmentSources = [
     { name: 'patient history', query: patientsQuery },
     { name: 'appointment context', query: appointmentsQuery },
@@ -1881,6 +1893,15 @@ export default function ClinicianPortal() {
     setSoapSubjectiveDraft((current) => toggleReasonCopilotQuestion(current, question));
   };
 
+  const focusConsultationAssessment = () => {
+    setConsultationStep('evidence');
+    requestAnimationFrame(() => {
+      const details = document.querySelector<HTMLDetailsElement>('[data-testid="consultation-assessment-details"]');
+      if (details) details.open = true;
+      document.getElementById('input-consultation-assessment')?.focus();
+    });
+  };
+
   const toggleReasonFlag = (flag: string) => {
     const next = selectedReasonRedFlags.includes(flag)
       ? selectedReasonRedFlags.filter((item) => item !== flag)
@@ -2021,6 +2042,28 @@ export default function ClinicianPortal() {
       if (activeConsultationScreenIndex < consultationScreens.length - 1) setConsultationStep(consultationScreens[activeConsultationScreenIndex + 1].id);
       else setNotePreviewOpen(true);
     }
+  };
+  const openConsultationEvidenceReview = () => {
+    setConsultationReviewOpen(false);
+    setConsultationStep('evidence');
+    requestAnimationFrame(() => {
+      const details = document.querySelector<HTMLDetailsElement>('[data-testid="consultation-assessment-details"]');
+      if (details) {
+        details.open = true;
+        details.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+  };
+  const reviewMedicationHistory = () => {
+    setConsultationReviewOpen(false);
+    setMedicineFilter("past");
+    setShowAddMedRow(false);
+    setPatientDetailTab('medicine');
+  };
+  const signAndFinishConsultation = async () => {
+    if (soapSaving || updateAppointmentMutation.isPending) return;
+    if (consultationCanSave && !consultationNoteSaved && !(await saveConsultationNote())) return;
+    await handleCompleteConsultation(selectedPatient);
   };
   const consultationChecklist = [
     { label: 'Reason', done: Boolean(soapSubjectiveDraft.trim()) },
@@ -5313,56 +5356,71 @@ export default function ClinicianPortal() {
                           </div>
                         )}
 
-                        <div className={activeConsultationScreenIndex === 2 ? "space-y-3" : "hidden"}>
+                        <div className={activeConsultationScreenIndex === 2 ? "space-y-3" : "hidden"} data-testid="consultation-plan-screen">
+                          <header className="flex flex-wrap items-end justify-between gap-2">
+                            <h2 className="font-serif text-2xl font-semibold text-saivie-plum">Assessment &amp; plan</h2>
+                            <p className="text-xs text-saivie-plum">Review the record and document your clinical decisions.</p>
+                          </header>
                           <IcdDiagnosisEditor key={diagnosisKey} items={selectedDiagnoses}
                             onChange={(items) => setIcdEdits({ key: diagnosisKey, items })}
                             loading={diagnosisHistoryQuery.isLoading}
                             error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}
                             retry={() => { void diagnosisHistoryQuery.refetch(); }} />
-                        </div>
-                        {activeConsultationScreenIndex === 2 && (
-                          <ConsultationAssessment key={consultationSurveyKey} draft={assessmentDraft}
-                            onChange={(draft) => setAssessmentEdits({ key: consultationSurveyKey, draft })}
-                            facts={evidenceFacts}
-                            diagnoses={[...new Set<string>(visitHistory.map((visit: { diagnosis?: string; assessmentDetails?: unknown }) =>
-                              visit.diagnosis || readAssessment(visit.assessmentDetails).impression).filter(Boolean))]}
-                            loading={assessmentSources.some((source) => source.query.isLoading)}
-                            errors={assessmentSources.filter((source) => source.query.isError).map((source) => source.name)}
-                            onRetry={() => { assessmentSources.filter((source) => source.query.isError).forEach((source) => source.query.refetch()); }}
-                            missing={assessmentMissing} />
-                        )}
-
-                        {activeConsultationScreenIndex === 2 && (
-                          <div className="space-y-4">
-                            <section className="rounded-xl border border-saivie-border p-3" data-testid="consultation-plan-orders">
-                              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                                <h3 className="text-xs font-semibold">Tests &amp; medication</h3>
-                                <div className="flex gap-2">
-                                  <Button type="button" size="sm" variant="outline" onClick={() => setPatientDetailTab('investigations')}>Order tests</Button>
-                                  <Button type="button" size="sm" variant="outline" onClick={openMedicine}>Add medication</Button>
-                                </div>
-                              </div>
-                              <p className="text-xs text-saivie-plum">Tests: {orderedConsultationTests.join(' · ') || 'None selected'}</p>
-                              {consultationTests !== null && !consultationNoteSaved && <p className="mt-1 text-xs text-saivie-teal">Save note to save test orders.</p>}
-                              <h4 className="mt-3 text-xs font-semibold">Active medications</h4>
-                              <ul className="mt-1 space-y-1 text-xs text-saivie-plum">
-                                {medications.filter((med: { status?: string }) => med.status?.toLowerCase() === 'active').map((med: { id: number; name: string; dose?: string; frequency?: string; duration?: string }) =>
-                                  <li key={med.id}>{[med.name, med.dose, med.frequency, med.duration].filter(Boolean).join(' · ')}</li>,
-                                )}
-                              </ul>
-                            </section>
-                            <div className="rounded-md border border-saivie-border bg-saivie-ivory p-3">
-                              <p className="text-xs font-semibold text-saivie-plum">Clinical summary</p>
-                              <p className="mt-1 text-xs text-saivie-plum">{soapSubjectiveDraft || 'No first impression entered yet.'}</p>
-                              {selectedDirections.length > 0 && <p className="mt-2 text-xs text-saivie-teal">Topics: {selectedDirections.join(' · ')}</p>}
-                              {assessmentDraft.evidence.length > 0 && <p className="mt-1 text-xs text-saivie-plum">Evidence: {assessmentDraft.evidence.filter((fact) => fact.reviewed).length} marked reviewed</p>}
+                          <details className="rounded-2xl border border-saivie-border bg-saivie-ivory px-4 py-3" data-testid="consultation-assessment-details"
+                            open={Boolean(assessmentDraft.impression.trim() || assessmentDraft.status || assessmentDraft.reasoning.trim() || assessmentDraft.evidence.length)}>
+                            <summary className="cursor-pointer text-sm font-semibold text-saivie-plum">Clinical impression &amp; evidence review</summary>
+                            <div className="mt-3">
+                              <ConsultationAssessment key={consultationSurveyKey} draft={assessmentDraft}
+                                onChange={(draft) => setAssessmentEdits({ key: consultationSurveyKey, draft })}
+                                facts={evidenceFacts}
+                                diagnoses={[...new Set<string>(visitHistory.map((visit: { diagnosis?: string; assessmentDetails?: unknown }) =>
+                                  visit.diagnosis || readAssessment(visit.assessmentDetails).impression).filter(Boolean))]}
+                                loading={assessmentSources.some((source) => source.query.isLoading)}
+                                errors={assessmentSources.filter((source) => source.query.isError).map((source) => source.name)}
+                                onRetry={() => { assessmentSources.filter((source) => source.query.isError).forEach((source) => source.query.refetch()); }}
+                                missing={assessmentMissing} />
                             </div>
-                            {consultationAssessmentText && <p className="whitespace-pre-wrap text-xs text-saivie-plum"><span className="font-semibold">Assessment:</span> {consultationAssessmentText}</p>}
-                            <label className="block text-xs font-semibold text-saivie-plum">Plan, advice, follow-up, and safety-net
-                              <Textarea value={soapPlanDraft} onChange={(event) => setSoapPlanDraft(event.target.value)} placeholder="Medication, investigations, advice, follow-up, and when to seek urgent care..." className="mt-1.5 min-h-[120px] text-sm font-normal" data-testid="input-consultation-plan" />
-                            </label>
+                          </details>
+
+                          <div className="grid gap-3 md:grid-cols-3" data-testid="consultation-plan-orders">
+                            <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-saivie-plum">Tests</h3>
+                                <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={() => setPatientDetailTab('investigations')}>+ Add</Button>
+                              </div>
+                              {orderedConsultationTests.length ? <ul className="space-y-1.5">{orderedConsultationTests.map((test) =>
+                                <li key={test}><button type="button" aria-label={`Remove ${test} from plan`} onClick={() => toggleInvestigation(test)}
+                                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-[#B99AAF] bg-[#F4E8EE] px-3 py-2 text-left text-xs font-semibold text-[#6A3B5C]">
+                                  <span className="min-w-0">{test}</span><Check className="h-3.5 w-3.5 shrink-0" />
+                                </button></li>)}</ul> : <p className="text-xs text-saivie-plum">No tests selected for this visit.</p>}
+                              {consultationTests !== null && !consultationNoteSaved && <p className="text-[10px] text-saivie-plum">Save the consultation to keep changes.</p>}
+                            </section>
+
+                            <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Medicines" data-testid="consultation-plan-medicines">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-saivie-plum">Medicines</h3>
+                                <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openMedicine}>+ Add</Button>
+                              </div>
+                              <p className="text-[10px] text-[#974946]">Allergy record: {displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
+                              {consultationVisitMedicines.length ? <ul className="space-y-1.5">{consultationVisitMedicines.map((medicine, index) =>
+                                <li key={`${medicine.name}-${index}`} className="rounded-xl border border-saivie-border bg-[#FFFBF7] px-3 py-2 text-xs text-saivie-plum">
+                                  <span className="font-semibold">{medicine.name}</span>
+                                  {([medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).length > 0) && <span className="mt-0.5 block">{[medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).join(' · ')}</span>}
+                                </li>)}</ul> : <p className="text-xs text-saivie-plum">No medicines recorded for this visit.</p>}
+                              {medicationsQuery.isLoading && <p role="status" className="text-[10px] text-saivie-plum">Loading current medication list…</p>}
+                              {medicationsQuery.isError && <p role="alert" className="text-[10px] text-rose-700">Could not load current medications. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
+                              {medicationsQuery.isSuccess && activeContextMedications.length > 0 && <p className="border-t border-saivie-border pt-2 text-[10px] text-saivie-plum"><span className="font-semibold">Active on file:</span> {activeContextMedications.map((medication: { name?: string }) => medication.name).filter(Boolean).join(' · ')}</p>}
+                            </section>
+
+                            <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Follow-up and advice" data-testid="consultation-plan-follow-up">
+                              <h3 className="text-sm font-semibold text-saivie-plum">Follow-up &amp; advice</h3>
+                              <Textarea value={soapPlanDraft} onChange={(event) => setSoapPlanDraft(event.target.value)}
+                                placeholder="Document follow-up, advice, and safety-netting for this visit."
+                                className="min-h-[120px] resize-y border-saivie-border bg-[#FFFBF7] text-xs" data-testid="input-consultation-plan" />
+                            </section>
                           </div>
-                        )}
+                          <p className="text-[10px] text-saivie-plum">{consultationPlanItemCount} items in this visit plan · changes are saved with the consultation note.</p>
+                        </div>
                       </div>
 
                       <div className="flex items-center justify-between gap-2 border-t border-saivie-border px-4 py-2 md:hidden">
@@ -5390,7 +5448,7 @@ export default function ClinicianPortal() {
                       <CardContent className="p-3">
                         <div className="grid grid-cols-3 gap-1.5">
                           <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={() => setPatientDetailTab('investigations')} data-testid="quick-action-tests"><FlaskConical className="h-4 w-4" />Order tests</button>
-                          <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={() => { setConsultationStep('evidence'); requestAnimationFrame(() => document.getElementById('input-consultation-assessment')?.focus()); }} data-testid="quick-action-diagnosis"><Stethoscope className="h-4 w-4" />Add diagnosis</button>
+                          <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={focusConsultationAssessment} data-testid="quick-action-diagnosis"><Stethoscope className="h-4 w-4" />Add diagnosis</button>
                           <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={openMedicine} data-testid="quick-action-medication"><Pill className="h-4 w-4" />Add medication</button>
                         </div>
                         <div className="mt-4 flex justify-between text-[10px] font-semibold text-saivie-teal"><span>Documentation progress</span><span>{consultationChecklist.filter((item) => item.done).length}/5</span></div>
@@ -5490,10 +5548,16 @@ export default function ClinicianPortal() {
                 <div className="mx-auto max-w-[1080px] space-y-3">
                   <header className="flex flex-wrap items-end justify-between gap-2">
                     <h1 className="font-serif text-2xl font-semibold text-saivie-plum">Review &amp; finish</h1>
-                    <p className="text-xs text-saivie-plum">Check on the left. Sign on the right.</p>
+                    <div className="text-right">
+                      <p className="text-xs text-saivie-plum">Check on the left. Sign on the right.</p>
+                      <p className={`mt-1 text-[10px] ${soapSavedMsg && !consultationNoteSaved && !soapSaving ? 'text-rose-700' : consultationCanSave && consultationNoteSaved ? 'text-[#0E6B47]' : 'text-saivie-plum'}`}
+                        role={soapSavedMsg && !consultationNoteSaved && !soapSaving ? "alert" : "status"} data-testid="consultation-review-save-status">
+                        {soapSaving ? "Saving consultation…" : soapSavedMsg && !consultationNoteSaved ? soapSavedMsg : consultationCanSave ? consultationNoteSaved ? "Saved to visit record" : "Changes will be saved before signing" : "No unsaved changes"}
+                      </p>
+                    </div>
                   </header>
                   <div className="grid items-start gap-3 lg:grid-cols-[minmax(260px,0.9fr)_minmax(0,1.1fr)]">
-                    <section className="space-y-3 rounded-2xl border border-saivie-border bg-saivie-ivory p-4" aria-label="Consultation review">
+                    <section className="space-y-3 rounded-2xl border border-saivie-border bg-saivie-ivory p-4" aria-label="Check before you sign">
                       <div>
                         <h2 className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Diagnoses · WHO ICD-10</h2>
                         {diagnosisHistoryQuery.isLoading && <p role="status" className="mt-2 text-xs">Loading diagnoses…</p>}
@@ -5516,13 +5580,42 @@ export default function ClinicianPortal() {
                       </div>
                       <div className="border-t border-saivie-border pt-3">
                         <h2 className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Safety checks</h2>
-                        <p className="mt-2 text-xs text-saivie-plum">Allergies: {displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
-                        {flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) =>
-                          <p key={result.id} className="mt-1 text-xs text-[#873C35]">{result.testName || 'Lab result'} · {recordedLabValue(result) || 'Value not recorded'} · {result.status}</p>)}
+                        <div className="mt-2 space-y-2">
+                          <div className="rounded-xl border border-saivie-border bg-[#FFFBF7] p-3">
+                            <p className="text-xs font-semibold text-saivie-plum">Allergy record</p>
+                            <p className="mt-1 text-xs text-saivie-plum">{displayHistoryValue(recordHistory.allergies) || 'No allergy information recorded; verify with the patient before signing.'}</p>
+                            {displayHistoryValue(recordHistory.allergies) && <p className="mt-1 text-[10px] text-saivie-plum">Compare this record with medicines planned for this visit.</p>}
+                          </div>
+                          {labResultsQuery.isLoading && <p role="status" className="text-xs text-saivie-plum">Loading flagged results…</p>}
+                          {labResultsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not load lab results for review. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>}
+                          {labResultsQuery.isSuccess && flaggedLabResults.length === 0 && <p className="rounded-xl border border-saivie-border bg-[#FFFBF7] p-3 text-xs text-saivie-plum">No flagged results in the loaded lab records.</p>}
+                          {labResultsQuery.isSuccess && flaggedLabResults.length > 0 && <div className="rounded-xl border border-[#EBC4BC] bg-[#F8E6E1] p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="text-xs font-semibold text-[#873C35]">Flagged results</p>
+                              <span className="text-[10px] text-[#873C35]">{reviewedFlaggedResultCount} of {flaggedLabResults.length} marked reviewed</span>
+                            </div>
+                            <ul className="mt-2 space-y-1.5">{flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) => {
+                              const fact = evidenceFacts.find((item) => item.id === `lab:${result.id}`);
+                              const reviewed = Boolean(fact && assessmentDraft.evidence.some((item) => item.reviewed && evidenceKey(item) === evidenceKey(fact)));
+                              return <li key={result.id} className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-[#873C35]">
+                                <span className="font-medium">{result.testName || 'Lab result'} · {recordedLabValue(result) || 'Value not recorded'} · {result.status}</span>
+                                <span className="text-[10px]">{reviewed ? "Reviewed in evidence" : "Needs review"}</span>
+                              </li>;
+                            })}</ul>
+                            <button type="button" className="mt-2 text-xs font-semibold text-[#6A3B5C] underline" onClick={openConsultationEvidenceReview}>Review evidence</button>
+                          </div>}
+                          {medicationsQuery.isLoading && <p role="status" className="text-xs text-saivie-plum">Checking medication history…</p>}
+                          {medicationsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check medication history. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
+                          {stoppedFolicAcidMedication && !folicAcidIncludedInVisitPrescription && <div className="rounded-xl border border-[#D89B35] bg-[#FFF7E8] p-3">
+                            <p className="text-xs font-semibold text-[#6A4212]">Medication history review</p>
+                            <p className="mt-1 text-xs text-[#6A4212]">The record lists {stoppedFolicAcidMedication.name} as {stoppedFolicAcidMedication.status}; it is not in this visit’s prescription. Confirm whether this is intentional.</p>
+                            <button type="button" className="mt-2 text-xs font-semibold text-[#6A3B5C] underline" onClick={reviewMedicationHistory}>Review medication history</button>
+                          </div>}
+                        </div>
                       </div>
                     </section>
 
-                    <section className="overflow-hidden rounded-2xl border border-saivie-border bg-saivie-ivory" aria-label="Patient preview">
+                    <section className="overflow-hidden rounded-2xl border border-saivie-border bg-saivie-ivory" aria-label="Prescription and summary">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-saivie-border px-4 py-3">
                         <div className="flex items-center gap-2">
                           {(["prescription", "summary"] as const).map((tab) => <button key={tab} type="button" aria-pressed={consultationReviewTab === tab}
@@ -5606,8 +5699,7 @@ export default function ClinicianPortal() {
                         }}>Prescribe</button>
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
                           event.currentTarget.closest('details')?.removeAttribute('open');
-                          setConsultationStep('evidence');
-                          requestAnimationFrame(() => document.getElementById('input-consultation-assessment')?.focus());
+                          focusConsultationAssessment();
                         }}>Diagnosis</button>
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
                           event.currentTarget.closest('details')?.removeAttribute('open');
@@ -5707,7 +5799,7 @@ export default function ClinicianPortal() {
                 </div>
               </footer>
               {consultationReviewOpen && <footer className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-saivie-border bg-saivie-ivory px-4 py-3" data-testid="consultation-review-bar">
-                <Button type="button" variant="outline" size="sm" onClick={() => setConsultationReviewOpen(false)} className="border-saivie-border text-saivie-plum">← Back to Plan</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setConsultationReviewOpen(false)} className="border-saivie-border text-saivie-plum">← Edit plan</Button>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <PrescriptionPreview patient={surveyPatient || selectedPatient} providerId={activeAppointment?.providerId || clinicianProvider?.id}
                     draft={!visitHistoryQuery.isSuccess || !assessmentVisit || !consultationNoteSaved} triggerLabel="Print"
@@ -5718,7 +5810,9 @@ export default function ClinicianPortal() {
                       examination: { ...examinationRecord(assessmentVisit?.examination), consultationHistory: historyDraft },
                       labsOrdered: orderedConsultationTests }} />
                   <Button type="button" variant="outline" size="sm" disabled title="Patient delivery is not available in this workflow">Send to patient</Button>
-                  <Button type="button" size="sm" className="bg-[#252822] text-white hover:bg-[#3C3F3A]" onClick={() => void handleCompleteConsultation(selectedPatient)}>
+                  <Button type="button" size="sm" disabled={soapSaving || updateAppointmentMutation.isPending || diagnosisHistoryQuery.isLoading || diagnosisHistoryQuery.isError}
+                    title={diagnosisHistoryQuery.isError ? "Retry diagnosis history before signing" : undefined}
+                    className="bg-[#6A3B5C] text-white hover:bg-[#7A4A6B]" onClick={() => void signAndFinishConsultation()}>
                     Sign &amp; finish <CheckCircle2 className="ml-1.5 h-4 w-4" />
                   </Button>
                 </div>

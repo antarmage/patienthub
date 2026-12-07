@@ -55,19 +55,27 @@ export function ObstetricExamination({ value, onChange }: { value: Exam; onChang
     </label>;
   };
   return <section className="space-y-4" data-testid="obstetric-examination">
-    <div className="grid items-start gap-3 md:grid-cols-[minmax(160px,175px)_minmax(0,1fr)]">
+    <div className="grid items-start gap-3 md:grid-cols-[185px_minmax(0,1fr)]">
       <ObstetricBodyMap value={value} active={active} onSelect={selectArea} />
       <div className="min-w-0 space-y-4 rounded-2xl border border-saivie-border bg-saivie-ivory p-3 sm:p-4">
         <nav aria-label="Examination areas" className="flex flex-wrap gap-2">
           {obstetricAreas.map((item) => {
             const state = obstetricAreaState(value, item);
+            const indicator = state === "Abnormal"
+              ? "bg-[#D89B35]"
+              : ["Normal", "Recorded"].includes(state)
+                ? "bg-[#6E415F]"
+                : state === "Not recorded"
+                  ? "border border-dashed border-[#9B948B]"
+                  : "bg-[#9B948B]";
             return <button key={item.id} type="button" aria-pressed={active === item.id} onClick={() => selectArea(item.id)}
               className={`min-h-10 rounded-full border px-3 py-2 text-xs font-semibold ${active === item.id ? "border-[#21241F] bg-[#21241F] text-white" : "border-saivie-border bg-saivie-ivory text-saivie-plum"}`}>
-              {item.label}<span className="ml-1">{state === "Normal" ? "✓" : state === "Abnormal" ? "!" : state === "Recorded" ? "•" : ["Not examined", "Deferred"].includes(state) ? "–" : ""}</span><span className="sr-only"> · {state}</span>
+              <span aria-hidden="true" className={`mr-1.5 inline-block h-2 w-2 rounded-full ${indicator}`} />
+              {item.label}<span className="sr-only"> · {state}</span>
             </button>;
           })}
         </nav>
-        <div><p className="text-[10px] uppercase tracking-wide text-saivie-plum">Area {obstetricAreas.indexOf(area) + 1} of 6 · {status}</p>
+        <div><p className="text-[10px] uppercase tracking-wide text-saivie-plum">Area {obstetricAreas.indexOf(area) + 1} of 6 · <span className={status === "Abnormal" ? "font-bold text-[#9A5E08]" : "font-semibold"}>{status}</span></p>
           <h4 className="font-serif text-2xl font-semibold text-saivie-teal">{area.label}</h4></div>
         {area.normal && <div className="grid grid-cols-3 gap-2">
           {(["Normal", "Abnormal", "Not examined"] as const).map((next) => <button key={next} type="button" aria-pressed={status === next}

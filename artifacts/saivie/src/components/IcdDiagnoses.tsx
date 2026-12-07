@@ -42,12 +42,16 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
     staleTime: 60_000,
   });
   const disabled = loading || !!error;
-  return <section className="space-y-3 rounded-xl border border-saivie-border bg-[#FEF9F5] p-4">
-    <h3 className="font-semibold text-saivie-teal">Diagnoses · WHO ICD-10</h3>
-    <p className="text-xs text-saivie-plum">Search the local 2019 English catalog. Choose a primary diagnosis, then confirm with Save consultation. Free-text assessment is preserved.</p>
+  return <section className="space-y-3 rounded-2xl border border-saivie-border bg-saivie-ivory p-3 sm:p-4">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h3 className="font-semibold text-saivie-plum">Diagnoses · WHO ICD-10</h3>
+        <p className="mt-1 text-xs text-saivie-plum">Search the local ICD-10 catalog (2+ characters). Choose one primary diagnosis and save to confirm; clinical impression and certainty are recorded separately.</p>
+      </div>
+      <Input aria-label="Search ICD-10 code or diagnosis" placeholder="+ Search ICD-10 code or diagnosis" value={search} maxLength={120} disabled={disabled} onChange={(event) => setSearch(event.target.value)} className="sm:max-w-[390px]" />
+    </div>
     {loading && <p role="status" className="text-sm">Loading saved diagnoses...</p>}
     {error && <p role="alert" className="text-sm text-rose-700">{error} <Button size="sm" variant="outline" onClick={retry}>Retry</Button></p>}
-    <Input aria-label="Search ICD-10 diagnoses" placeholder="Code or diagnosis (at least 2 characters)" value={search} maxLength={120} disabled={disabled} onChange={(event) => setSearch(event.target.value)} />
     {results.isFetching && <p role="status" className="text-xs">Searching local catalog...</p>}
     {results.isError && <p role="alert" className="text-sm text-rose-700">{results.error.message} <Button size="sm" variant="outline" onClick={() => void results.refetch()}>Retry</Button></p>}
     {query === search.trim() && query.length >= 2 && !results.isFetching && !results.isError && results.data?.length === 0 && <p className="text-sm">No matching codes. Try another term.</p>}
@@ -60,13 +64,16 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
         }}><strong>{item.code}</strong> - {item.title}{!item.leaf && <span className="ml-2 text-xs text-saivie-plum">(category; consider a more specific code)</span>}</button>
       </li>)}
     </ul>}
-    <ul className="space-y-2">{items.map((item) => <li key={item.code} className="flex flex-wrap items-center gap-2 rounded-lg bg-white p-2 text-sm">
-      <label className="flex items-center gap-1"><input type="radio" name="primary-icd-diagnosis" aria-label={`Primary diagnosis ${item.code}`} checked={item.primary} disabled={disabled} onChange={() => onChange(items.map((entry) => ({ ...entry, primary: entry.code === item.code })))} />Primary</label>
+    <ul className="grid gap-2 md:grid-cols-3">{items.map((item) => <li key={item.code} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-saivie-border bg-[#FFFBF7] p-3 text-sm">
+      <label className={`flex min-h-8 shrink-0 cursor-pointer items-center rounded-full border px-3 text-[10px] font-semibold ${item.primary ? "border-[#252822] bg-[#252822] text-white" : "border-saivie-border bg-saivie-ivory text-saivie-plum"}`}>
+        <input type="radio" name="primary-icd-diagnosis" aria-label={`Primary diagnosis ${item.code}`} checked={item.primary} disabled={disabled} onChange={() => onChange(items.map((entry) => ({ ...entry, primary: entry.code === item.code })))} className="sr-only" />
+        {item.primary ? "★ Primary" : "☆ Make primary"}
+      </label>
       <span className="min-w-0 flex-1"><strong>{item.code}</strong> - {item.title}</span>
-      <Button size="sm" variant="ghost" disabled={disabled} onClick={() => {
+      <Button size="sm" variant="ghost" aria-label={`Remove diagnosis ${item.code}`} disabled={disabled} onClick={() => {
         const remaining = items.filter((entry) => entry.code !== item.code);
         onChange(remaining.map((entry, index) => ({ ...entry, primary: item.primary ? index === 0 : entry.primary })));
-      }}>Remove</Button>
+      }}>×</Button>
     </li>)}</ul>
     {!items.length && <p className="text-xs text-saivie-plum">No coded diagnoses selected.</p>}
   </section>;
