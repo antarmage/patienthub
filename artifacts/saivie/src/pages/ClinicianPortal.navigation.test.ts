@@ -72,7 +72,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /bg-\[#6A3B5C\].*data-testid="consultation-why-banner"/);
   assert.match(source, /selected \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
   assert.match(source, /aria-label="Dictate complaint"/);
-  assert.match(source, /Copilot · \{copilotSuggestions\.length\}/);
+  assert.match(source, /Copilot · \{copilotSuggestionCount\}/);
   assert.match(source, /aria-label=\{\`\$\{added \? 'Remove' : 'Add'\} suggested question:/);
   assert.match(source, /toggleCopilotQuestion\(suggestion\.question\)/);
   assert.match(source, /No record-backed questions to suggest right now\./);
@@ -84,6 +84,24 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
+});
+
+test("Copilot changes role by consultation stage and keeps clinical actions clinician-controlled", () => {
+  assert.match(source, /consultationCopilotRoles\[consultationStep\]\.title/);
+  assert.match(source, /data-testid="consultation-copilot-stage-role"/);
+  assert.match(source, /data-copilot-stage=\{consultationStep\}/);
+  assert.match(source, /data-testid="consultation-copilot-examination-prompt"/);
+  assert.match(source, /focusExaminationCopilotArea\(prompt\.area\)/);
+  assert.match(source, /Copilot never fills examination findings/);
+  assert.match(source, /data-testid="consultation-copilot-evidence-prompt"/);
+  assert.match(source, /data-testid="consultation-copilot-plan-prompt"/);
+  assert.match(source, /toggleInvestigation\(suggestion\.testName\)/);
+  assert.match(source, /toggleCopilotFollowUp\(suggestion\.text\)/);
+  assert.match(source, /Consider adding · you decide/);
+  assert.match(source, /No medicines are prescribed/);
+  assert.match(source, /reviewMedicationHistory/);
+  assert.match(source, /toggleCopilotFollowUp\(folicAcidFollowUpText\)/);
+  assert.match(source, /Copilot never prescribes medication/);
 });
 
 test("iPad consultation palette is scoped to the consultation workspace", () => {

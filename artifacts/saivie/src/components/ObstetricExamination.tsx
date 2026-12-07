@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { obstetricChoices, obstetricInputs, obstetricExaminationSummary, type ObstetricExamination as Exam } from "@/lib/obstetricExamination";
@@ -18,10 +18,19 @@ function ExaminationGroup({ title, description, testId, children, hidden = false
   </section>;
 }
 
-export function ObstetricExamination({ value, onChange }: { value: Exam; onChange: (value: Exam) => void }) {
+export function ObstetricExamination({ value, onChange, focusRequest }: {
+  value: Exam;
+  onChange: (value: Exam) => void;
+  focusRequest?: { area: AreaId; requestId: number } | null;
+}) {
   const id = useId();
   const [active, setActive] = useState<AreaId>("general");
   const [pendingNormal, setPendingNormal] = useState(false);
+  useEffect(() => {
+    if (!focusRequest) return;
+    setActive(focusRequest.area);
+    setPendingNormal(false);
+  }, [focusRequest]);
   const area = obstetricAreas.find((item) => item.id === active)!;
   const status = obstetricAreaState(value, area);
   const selectArea = (next: AreaId) => { setActive(next); setPendingNormal(false); };

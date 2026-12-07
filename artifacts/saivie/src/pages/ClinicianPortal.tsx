@@ -36,6 +36,8 @@ import { ConsultationVitalsTrends } from "@/components/ConsultationVitalsTrends"
 import { PatientSummaryDashboard } from "@/components/PatientSummaryDashboard";
 import { recordedLabValue } from "@/lib/labReading";
 import { reasonCopilotQuestions, reasonCopilotSuggestions, toggleReasonCopilotQuestion } from "@/lib/reasonCopilot";
+import { examinationCopilotPrompts, planCopilotSuggestions } from "@/lib/consultationCopilot";
+import type { AreaId } from "@/lib/obstetricAreas";
 import { MenopauseCare } from "@/components/MenopauseCare";
 import { DoctorDashboard } from "@/components/DoctorDashboard";
 import { ClinicalPatientList } from "@/components/ClinicalPatientList";
@@ -187,6 +189,29 @@ const consultationScreens: { id: ConsultationStep; label: string; matches: Consu
   { id: 'examine', label: 'Exam', matches: ['examine'] },
   { id: 'evidence', label: 'Plan', matches: ['evidence', 'plan'] },
 ];
+
+const consultationCopilotRoles: Record<ConsultationStep, { title: string; description: string }> = {
+  reason: {
+    title: "Clarify the concern",
+    description: "Offer record-backed questions. Add only the questions you choose to the visit note.",
+  },
+  explore: {
+    title: "Clarify the history",
+    description: "Use patient answers and chart context to identify details that may need confirmation.",
+  },
+  examine: {
+    title: "Focus the examination",
+    description: "Use chart cues to choose an area. Copilot never fills examination findings.",
+  },
+  evidence: {
+    title: "Review the evidence",
+    description: "Surface relevant chart evidence that has not yet been marked reviewed.",
+  },
+  plan: {
+    title: "Build a reviewable plan",
+    description: "Offer matching test options and follow-up prompts. No medicines are prescribed.",
+  },
+};
 
 function displayHistoryValue(value: unknown): string {
   if (typeof value === 'string') return value.trim();
@@ -490,6 +515,8 @@ export default function ClinicianPortal() {
   const [consultationReviewOpen, setConsultationReviewOpen] = useState(false);
   const [consultationReviewTab, setConsultationReviewTab] = useState<"prescription" | "summary">("prescription");
   const [copilotExpanded, setCopilotExpanded] = useState(true);
+  const [examinationFocusRequest, setExaminationFocusRequest] = useState<{ area: AreaId; requestId: number } | null>(null);
+  const [acceptedExaminationPrompts, setAcceptedExaminationPrompts] = useState<Set<string>>(() => new Set());
   const [savedConsultationSnapshot, setSavedConsultationSnapshot] = useState<string[] | null>(null);
 
   useEffect(() => {
@@ -883,13 +910,14 @@ export default function ClinicianPortal() {
   const activeContextMedications = medications.filter((medication: { status?: string }) =>
     !medication.status || medication.status.toLowerCase() === 'active',
   );
-  const copilotSuggestions = reasonCopilotSuggestions(
-    flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) => ({
+  const flaggedCopilotLabs = flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) => ({
       id: result.id,
       testName: result.testName,
       status: result.status,
       value: recordedLabValue(result),
-    })),
+    }));
+  const reasonCopilotSuggestionsForVisit = reasonCopilotSuggestions(
+    flaggedCopilotLabs,
     medicationsQuery.isSuccess
       ? pastMedicationRecords.map((medication: { id: number; name?: string; status?: string }) => ({
         id: medication.id,
@@ -1471,6 +1499,22 @@ export default function ClinicianPortal() {
       /stopped|discontinued|inactive/i.test(medication.status || ""))
     : undefined;
   const folicAcidIncludedInVisitPrescription = consultationVisitMedicines.some((medicine) => /folic acid|folate/i.test(medicine.name));
+  const examinationCopilotPromptsForVisit = visitHistoryQuery.isSuccess && labResultsQuery.isSuccess
+    ? examinationCopilotPrompts(flaggedCopilotLabs, obstetricDraft, {
+      pregnancy: showPregnancyContext,
+      weeks: pregnancyContext?.weeks,
+      days: pregnancyContext?.days,
+      bloodPressure: typeof patientVitals.bp === "string" ? patientVitals.bp : "",
+      complaint: consultationReason,
+    })
+    : [];
+  const planAvailableTestOptions = prescriptionTestOptions(
+    showPregnancyContext ? "Pregnant" : careMode === "postpartum" ? "Postpartum" : selectedPatient?.type || "",
+    pregnancyContext?.weeks ?? null,
+  ).tests.map((test) => test.name);
+  const planCopilotSuggestionsForVisit = labResultsQuery.isSuccess
+    ? planCopilotSuggestions(flaggedCopilotLabs, planAvailableTestOptions, orderedConsultationTests, soapPlanDraft)
+    : [];
   const consultationPlanItemCount = orderedConsultationTests.length + consultationVisitMedicines.length + (soapPlanDraft.trim() ? 1 : 0);
   const selectedInvestigations = new Set(orderedConsultationTests);
   const assessmentDraft = assessmentEdits?.key === consultationSurveyKey ? assessmentEdits.draft
@@ -1498,6 +1542,21 @@ export default function ClinicianPortal() {
     const fact = evidenceFacts.find((item) => item.id === `lab:${result.id}`);
     return fact && assessmentDraft.evidence.some((review) => review.reviewed && evidenceKey(review) === evidenceKey(fact));
   }).length;
+  const unreviewedCopilotEvidence = evidenceFacts.filter((fact) => fact.relevant &&
+    !assessmentDraft.evidence.some((review) => review.reviewed && evidenceKey(review) === evidenceKey(fact)),
+  ).slice(0, 4);
+  const copilotHasMedicationReview = Boolean(stoppedFolicAcidMedication && !folicAcidIncludedInVisitPrescription);
+  const folicAcidFollowUpText = stoppedFolicAcidMedication
+    ? `Review whether ${stoppedFolicAcidMedication.name} should be included in this visit's plan; confirm the previous discontinuation with the patient.`
+    : "";
+  const folicAcidFollowUpAdded = Boolean(folicAcidFollowUpText && soapPlanDraft.split(/\r?\n/).some((line) => line.trim() === folicAcidFollowUpText));
+  const copilotSuggestionCount = consultationStep === "reason" || consultationStep === "explore"
+    ? reasonCopilotSuggestionsForVisit.length
+    : consultationStep === "examine"
+      ? examinationCopilotPromptsForVisit.length
+      : consultationStep === "evidence"
+        ? unreviewedCopilotEvidence.length
+        : planCopilotSuggestionsForVisit.length + Number(copilotHasMedicationReview);
   const assessmentSources = [
     { name: 'patient history', query: patientsQuery },
     { name: 'appointment context', query: appointmentsQuery },
@@ -1517,6 +1576,8 @@ export default function ClinicianPortal() {
     setSavedConsultationSnapshot(null);
     setSoapSavedMsg(null);
     setConsultationTests(null);
+    setExaminationFocusRequest(null);
+    setAcceptedExaminationPrompts(new Set());
     savedEncounterId.current = null;
     setShowAddMedRow(false);
     setEditingMedId(null);
@@ -1891,6 +1952,32 @@ export default function ClinicianPortal() {
 
   const toggleCopilotQuestion = (question: string) => {
     setSoapSubjectiveDraft((current) => toggleReasonCopilotQuestion(current, question));
+  };
+  const toggleCopilotFollowUp = (text: string) => {
+    setSoapPlanDraft((current) => {
+      const lines = current.split(/\r?\n/);
+      return lines.some((line) => line.trim() === text)
+        ? lines.filter((line) => line.trim() !== text).join("\n").trim()
+        : [current.trim(), text].filter(Boolean).join("\n");
+    });
+  };
+  const focusExaminationCopilotArea = (area: AreaId | "vitals") => {
+    setConsultationStep("examine");
+    if (area !== "vitals") setExaminationFocusRequest((current) => ({ area, requestId: (current?.requestId ?? 0) + 1 }));
+    requestAnimationFrame(() => {
+      const selector = area === "vitals" ? '[data-testid="consultation-exam-vitals"]' : '[data-testid="obstetric-examination"]';
+      document.querySelector(selector)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  };
+  const toggleExaminationCopilotPrompt = (prompt: (typeof examinationCopilotPromptsForVisit)[number]) => {
+    const alreadyAccepted = acceptedExaminationPrompts.has(prompt.id);
+    setAcceptedExaminationPrompts((current) => {
+      const next = new Set(current);
+      if (next.has(prompt.id)) next.delete(prompt.id);
+      else next.add(prompt.id);
+      return next;
+    });
+    if (!alreadyAccepted) focusExaminationCopilotArea(prompt.area);
   };
 
   const focusConsultationAssessment = () => {
@@ -5339,7 +5426,7 @@ export default function ClinicianPortal() {
                             <div>
                               <p className="text-xs text-saivie-plum">Last recorded{latestVisit?.date ? ` · ${new Date(latestVisit.date).toLocaleDateString('en-IN')}` : ''}</p>
                             </div>
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2" data-testid="consultation-exam-vitals">
                               {[
                                 { label: 'Last recorded blood pressure', value: latestVisit?.vitals?.bp || selectedPatient.bp || 'Not recorded' },
                                 { label: 'Last recorded weight', value: latestVisit?.vitals?.weight || selectedPatient.weight ? `${latestVisit?.vitals?.weight || selectedPatient.weight} kg` : 'Not recorded' },
@@ -5348,7 +5435,8 @@ export default function ClinicianPortal() {
                             </div>
                             {visitHistoryQuery.isError ? <p role="alert" className="text-xs text-red-700">Unable to load this visit’s examination. <button type="button" className="underline" onClick={() => visitHistoryQuery.refetch()}>Retry</button></p>
                               : visitHistoryQuery.isLoading ? <p role="status" className="text-xs">Loading this visit’s examination…</p>
-                              : showObstetricPanel ? <ObstetricExamination value={obstetricDraft} onChange={(value) => setObstetricEdits({ key: consultationSurveyKey, value })} />
+                              : showObstetricPanel ? <ObstetricExamination key={consultationSurveyKey} value={obstetricDraft} onChange={(value) => setObstetricEdits({ key: consultationSurveyKey, value })}
+                                focusRequest={examinationFocusRequest} />
                               : null}
                             <label className="block text-xs font-semibold text-saivie-plum">Other examination findings / notes
                               <Textarea value={soapObjectiveDraft} onChange={(event) => setSoapObjectiveDraft(event.target.value)} placeholder="Additional findings, vitals, and observations from today..." className="mt-2 min-h-[96px] text-sm" data-testid="input-consultation-examination" />
@@ -5507,8 +5595,12 @@ export default function ClinicianPortal() {
                         <button type="button" aria-label={copilotExpanded ? 'Collapse clinical copilot' : 'Expand clinical copilot'} aria-expanded={copilotExpanded} className="ml-auto p-1 text-saivie-teal" onClick={() => setCopilotExpanded((current) => !current)}><ChevronDown className={`h-3.5 w-3.5 ${copilotExpanded ? 'rotate-180' : ''}`} /></button>
                       </CardHeader>
                       {copilotExpanded && <CardContent className="p-3 space-y-3">
+                        <div className="rounded-lg border border-saivie-border bg-saivie-surface-muted/60 p-2.5" data-testid="consultation-copilot-stage-role">
+                          <p className="text-[10px] font-semibold text-saivie-teal">{consultationCopilotRoles[consultationStep].title}</p>
+                          <p className="mt-1 text-[10px] leading-relaxed text-saivie-plum">{consultationCopilotRoles[consultationStep].description}</p>
+                        </div>
                         <div className="space-y-1">
-                          <p className="mb-2 text-[10px] font-semibold text-saivie-teal">Next steps</p>
+                          <p className="mb-2 text-[10px] font-semibold text-saivie-teal">Visit navigation</p>
                           <button type="button" className="flex w-full items-center gap-2 border-b border-saivie-border py-2 text-left text-xs text-saivie-teal" onClick={() => setConsultationStep('explore')}><User className="h-4 w-4 shrink-0" /><span>History<span className="mt-1 block text-[10px] text-saivie-plum">{answeredGuidedQuestionCount} answers · {selectedDirections.length} topics</span></span><ChevronRight className="ml-auto h-3 w-3 shrink-0" /></button>
                           <button type="button" className="flex w-full items-center gap-2 border-b border-saivie-border py-2 text-left text-xs text-saivie-teal" onClick={() => setPatientDetailTab('investigations')}><ClipboardList className="h-4 w-4 shrink-0" /><span>Review investigations<span className="mt-1 block text-[10px] text-saivie-plum">{labResults.length} reports on file</span></span><ChevronRight className="ml-auto h-3 w-3 shrink-0" /></button>
                           <button type="button" className="flex w-full items-center gap-2 py-2 text-left text-xs text-saivie-teal" onClick={() => setConsultationStep('plan')}><FileText className="h-4 w-4 shrink-0" /><span>Review visit plan</span><ChevronRight className="ml-auto h-3 w-3 shrink-0" /></button>
@@ -5663,27 +5755,100 @@ export default function ClinicianPortal() {
                       <Mic className="h-5 w-5" />
                     </Button>
                     <details className="group relative">
-                      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DDD3C2] bg-saivie-ivory px-3 text-sm font-semibold text-[#6A3B5C] [&::-webkit-details-marker]:hidden"><Sparkles className="h-4 w-4" />Copilot · {copilotSuggestions.length}</summary>
-                      <div className="absolute bottom-14 left-0 z-50 grid max-h-[min(70vh,28rem)] w-[min(360px,calc(100vw-2rem))] gap-2 overflow-y-auto rounded-[18px] border border-saivie-border bg-saivie-ivory p-3 shadow-[0_12px_32px_rgba(60,40,30,0.2)]" data-testid="consultation-copilot-suggestions">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">Questions to consider · you decide</p>
-                        {copilotSuggestions.map((suggestion) => {
-                          const added = addedCopilotQuestions.has(suggestion.question);
-                          return <div key={suggestion.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2">
+                      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DDD3C2] bg-saivie-ivory px-3 text-sm font-semibold text-[#6A3B5C] [&::-webkit-details-marker]:hidden"><Sparkles className="h-4 w-4" />Copilot · {copilotSuggestionCount}</summary>
+                      <div className="absolute bottom-14 left-0 z-50 grid max-h-[min(70vh,28rem)] w-[min(360px,calc(100vw-2rem))] gap-2 overflow-y-auto rounded-[18px] border border-saivie-border bg-saivie-ivory p-3 shadow-[0_12px_32px_rgba(60,40,30,0.2)]" data-testid="consultation-copilot-suggestions" data-copilot-stage={consultationStep}>
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">{consultationCopilotRoles[consultationStep].title} · you decide</p>
+                        <p className="text-xs text-[#6E655F]">{consultationCopilotRoles[consultationStep].description}</p>
+                        {(consultationStep === "reason" || consultationStep === "explore") && <>
+                          {reasonCopilotSuggestionsForVisit.map((suggestion) => {
+                            const added = addedCopilotQuestions.has(suggestion.question);
+                            return <div key={suggestion.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2">
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-[#6A3B5C]">{suggestion.question}</span>
+                                <span className="mt-0.5 block text-xs text-[#6E655F]">{suggestion.context}</span>
+                              </span>
+                              <button type="button" aria-label={`${added ? 'Remove' : 'Add'} suggested question: ${suggestion.question}`} aria-pressed={added}
+                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${added ? 'bg-[#E8F7EF] text-[#0E6B47]' : 'bg-[#F4E8EE] text-[#6A3B5C]'}`}
+                                onClick={() => toggleCopilotQuestion(suggestion.question)}>
+                                {added ? <Check className="h-4 w-4" /> : '+'}
+                              </button>
+                            </div>;
+                          })}
+                          {(labResultsQuery.isLoading || medicationsQuery.isLoading) && <p role="status" className="text-xs text-[#6E655F]">Checking patient records…</p>}
+                          {labResultsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check lab results. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>}
+                          {medicationsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check medication history. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
+                          {reasonCopilotSuggestionsForVisit.length === 0 && labResultsQuery.isSuccess && medicationsQuery.isSuccess && <p className="text-xs text-[#6E655F]">No record-backed questions to suggest right now.</p>}
+                        </>}
+                        {consultationStep === "examine" && <>
+                          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">Consider adding · you decide</p>
+                          {examinationCopilotPromptsForVisit.map((prompt) => {
+                            const accepted = acceptedExaminationPrompts.has(prompt.id);
+                            return <div key={prompt.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2" data-testid="consultation-copilot-examination-prompt">
                             <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-semibold text-[#6A3B5C]">{suggestion.question}</span>
-                              <span className="mt-0.5 block text-xs text-[#6E655F]">{suggestion.context}</span>
+                              <span className="block text-sm font-semibold text-[#6A3B5C]">{prompt.title}</span>
+                              <span className="mt-0.5 block text-xs text-[#6E655F]">{prompt.context}</span>
                             </span>
-                            <button type="button" aria-label={`${added ? 'Remove' : 'Add'} suggested question: ${suggestion.question}`} aria-pressed={added}
-                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${added ? 'bg-[#E8F7EF] text-[#0E6B47]' : 'bg-[#F4E8EE] text-[#6A3B5C]'}`}
-                              onClick={() => toggleCopilotQuestion(suggestion.question)}>
-                              {added ? <Check className="h-4 w-4" /> : '+'}
-                            </button>
+                            <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4E8EE] text-xl font-semibold text-[#6A3B5C]"
+                              aria-label={`${accepted ? "Remove" : "Add"} examination prompt: ${prompt.title}`} aria-pressed={accepted}
+                              onClick={() => toggleExaminationCopilotPrompt(prompt)}>{accepted ? <Check className="h-4 w-4" /> : "+"}</button>
                           </div>;
-                        })}
-                        {(labResultsQuery.isLoading || medicationsQuery.isLoading) && <p role="status" className="text-xs text-[#6E655F]">Checking patient records…</p>}
-                        {labResultsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check lab results. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>}
-                        {medicationsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check medication history. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
-                        {copilotSuggestions.length === 0 && labResultsQuery.isSuccess && medicationsQuery.isSuccess && <p className="text-xs text-[#6E655F]">No record-backed questions to suggest right now.</p>}
+                          })}
+                          {(labResultsQuery.isLoading || visitHistoryQuery.isLoading) && <p role="status" className="text-xs text-[#6E655F]">Checking examination context…</p>}
+                          {labResultsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check lab results. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>}
+                          {visitHistoryQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not load this visit’s examination. <button type="button" className="underline" onClick={() => void visitHistoryQuery.refetch()}>Retry</button></p>}
+                          {!examinationCopilotPromptsForVisit.length && labResultsQuery.isSuccess && visitHistoryQuery.isSuccess && <p className="text-xs text-[#6E655F]">No chart-backed examination prompts right now. Record only findings you assess.</p>}
+                        </>}
+                        {consultationStep === "evidence" && <>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Relevant evidence awaiting review</p>
+                          {unreviewedCopilotEvidence.map((fact) => <div key={fact.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2" data-testid="consultation-copilot-evidence-prompt">
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-semibold text-[#6A3B5C]">{fact.label}</span>
+                              <span className="mt-0.5 block text-xs text-[#6E655F]">{String(fact.value || "Evidence in patient record")}</span>
+                            </span>
+                            <button type="button" className="rounded-full bg-[#F4E8EE] px-3 py-1.5 text-xs font-semibold text-[#6A3B5C]"
+                              onClick={openConsultationEvidenceReview}>Review</button>
+                          </div>)}
+                          {assessmentSources.some((source) => source.query.isLoading) && <p role="status" className="text-xs text-[#6E655F]">Loading relevant chart evidence…</p>}
+                          {assessmentSources.some((source) => source.query.isError) && <p role="alert" className="text-xs text-rose-700">Some chart evidence could not be loaded. Use the evidence panel to retry.</p>}
+                          {!unreviewedCopilotEvidence.length && !assessmentSources.some((source) => source.query.isLoading || source.query.isError) && <p className="text-xs text-[#6E655F]">No pending relevant evidence cues. Continue reviewing the evidence panel.</p>}
+                        </>}
+                        {consultationStep === "plan" && <>
+                          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">Consider adding · you decide</p>
+                          <p className="text-xs text-[#6E655F]">Select a test or follow-up to add it to this visit plan. Copilot never prescribes medication.</p>
+                          {planCopilotSuggestionsForVisit.map((suggestion) => {
+                            if (suggestion.kind === "test") return <div key={suggestion.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2" data-testid="consultation-copilot-plan-prompt">
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-[#6A3B5C]">{suggestion.title}</span>
+                                <span className="mt-0.5 block text-xs text-[#6E655F]">{suggestion.context}</span>
+                              </span>
+                              <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4E8EE] text-xl font-semibold text-[#6A3B5C]"
+                                aria-label={`${suggestion.added ? "Remove" : "Add"} suggested test ${suggestion.testName}`} aria-pressed={suggestion.added}
+                                onClick={() => toggleInvestigation(suggestion.testName)}>{suggestion.added ? <Check className="h-4 w-4" /> : "+"}</button>
+                            </div>;
+                            return <div key={suggestion.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2" data-testid="consultation-copilot-plan-prompt">
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-[#6A3B5C]">{suggestion.title}</span>
+                                <span className="mt-0.5 block text-xs text-[#6E655F]">{suggestion.context}</span>
+                              </span>
+                              <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F4E8EE] text-xl font-semibold text-[#6A3B5C]"
+                                aria-label={`${suggestion.added ? "Remove" : "Add"} follow-up: ${suggestion.title}`} aria-pressed={suggestion.added}
+                                onClick={() => toggleCopilotFollowUp(suggestion.text)}>{suggestion.added ? <Check className="h-4 w-4" /> : "+"}</button>
+                            </div>;
+                          })}
+                          {copilotHasMedicationReview && <div className="flex items-center gap-3 rounded-xl border border-[#D89B35] bg-[#FFF7E8] px-3 py-2" data-testid="consultation-copilot-medication-review">
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-semibold text-[#6A4212]">Restart folic acid?</span>
+                              <span className="mt-0.5 block text-xs text-[#6A4212]">{stoppedFolicAcidMedication?.name} is recorded as {stoppedFolicAcidMedication?.status}; confirm the history with the patient before deciding.</span>
+                            </span>
+                            <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-xl font-semibold text-[#6A3B5C]"
+                              aria-label={`${folicAcidFollowUpAdded ? "Remove" : "Add"} folic acid follow-up question`} aria-pressed={folicAcidFollowUpAdded}
+                              onClick={() => toggleCopilotFollowUp(folicAcidFollowUpText)}>{folicAcidFollowUpAdded ? <Check className="h-4 w-4" /> : "+"}</button>
+                          </div>}
+                          {(labResultsQuery.isLoading || medicationsQuery.isLoading) && <p role="status" className="text-xs text-[#6E655F]">Checking chart context for plan prompts…</p>}
+                          {labResultsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check lab results. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>}
+                          {medicationsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check medication history. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
+                          {!planCopilotSuggestionsForVisit.length && !copilotHasMedicationReview && labResultsQuery.isSuccess && medicationsQuery.isSuccess && <p className="text-xs text-[#6E655F]">No chart-based plan prompts right now.</p>}
+                        </>}
                       </div>
                     </details>
                     <details className="group relative">
