@@ -4,6 +4,7 @@ import test from "node:test";
 import ts from "typescript";
 
 const source = readFileSync(new URL("./ClinicianPortal.tsx", import.meta.url), "utf8");
+const navigationStyles = readFileSync(new URL("../components/portal-navigation.css", import.meta.url), "utf8");
 const file = ts.createSourceFile("ClinicianPortal.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const nodes: ts.Node[] = [];
 const collect = (node: ts.Node) => { nodes.push(node); ts.forEachChild(node, collect); };
@@ -18,6 +19,15 @@ test("patient navigation cannot open the retired detail screen", () => {
   assert.ok(destinations.includes("surgery"));
   assert.ok(destinations.every((destination) => ["summary", "consultation", "record", "medicine", "vaccines", "investigations", "surgery", "postop", "genome", "menopause"].includes(destination)));
   assert.doesNotMatch(source, /openRecordSection|ConsultationOrderDialogs/);
+});
+
+test("pregnancy overview exposes the pre-visit context and direct patient tabs", () => {
+  assert.match(source, /data-testid="patient-overview-header-context"[^>]*>Pregnancy pre-visit/);
+  assert.match(source, /data-testid=\{`patient-overview-tab-\$\{tab\.id\}`\}/);
+  assert.match(source, /aria-label="Patient overview tabs"/);
+  assert.match(source, /label: 'Consultation'/);
+  assert.match(source, /label: 'Investigations'/);
+  assert.match(source, /label: 'Post-Op'/);
 });
 
 test("quick actions open the dedicated tabs and each original layout has one rendering source", () => {
@@ -53,14 +63,18 @@ test("consultation keeps patient context available across the three themed scree
   assert.ok(source.indexOf(">Summary</button>") < source.indexOf(">Record</button>"));
   assert.match(source, /Next: \$\{consultationScreens\[activeConsultationScreenIndex \+ 1\]\.label\}/);
   assert.match(source, /data-testid="consultation-ipad-navigation"/);
-  assert.match(source, /w-\[184px\].*bg-saivie-plum px-3 py-4 text-white md:flex/);
-  assert.match(source, /isPatientOverview \? 'md:pl-\[184px\]'/);
-  assert.match(source, /activeConsultationScreenIndex === index \? 'border-\[#6E415F\] bg-\[#F2E5EB\] text-\[#6E415F\]'/);
-  assert.match(source, /h-9 shrink-0 bg-\[#21241F\] text-xs text-white/);
+  assert.match(source, /w-\[240px\].*bg-\[#4A2A40\] px-\[18px\] py-5 text-white md:flex/);
+  assert.match(source, /patientDetailTab === 'consultation' \? 'md:pl-\[240px\]' : isPatientOverview \? 'md:pl-\[184px\]'/);
+  assert.match(source, /activeConsultationScreenIndex === index \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
+  assert.match(source, /h-\[60px\] shrink-0 rounded-\[18px\] bg-\[#252822\] px-\[26px\] text-lg/);
   assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
-  assert.equal((source.match(/w-\[184px\]/g) || []).length, 2);
-  assert.match(source, /bg-\[#6E415F\].*data-testid="consultation-why-banner"/);
-  assert.match(source, /selected \? 'border-\[#6E415F\] bg-\[#F2E5EB\] text-\[#6E415F\]'/);
+  assert.equal((source.match(/w-\[184px\]/g) || []).length, 1);
+  assert.match(source, /bg-\[#6A3B5C\].*data-testid="consultation-why-banner"/);
+  assert.match(source, /selected \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
+  assert.match(source, /aria-label="Dictate complaint"/);
+  assert.match(source, /Copilot · 3/);
+  assert.match(source, /h-\[92px\]/);
+  assert.match(source, /aria-label="Needs your attention"/);
   assert.match(source, /data-testid="consultation-review"/);
   assert.match(source, /data-testid="consultation-review-bar"/);
   assert.match(source, /Back to Plan/);
@@ -69,9 +83,18 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
 });
 
+test("iPad consultation palette is scoped to the consultation workspace", () => {
+  assert.match(navigationStyles, /\.portal-shell\[data-workspace="consultation"\]\s*\{[^}]*--saivie-page:\s*#F9F5E7/);
+  assert.match(navigationStyles, /--saivie-ivory:\s*#FEFAF6/);
+  assert.match(navigationStyles, /--saivie-plum:\s*#2A2622/);
+  assert.match(navigationStyles, /--saivie-teal:\s*#6A3B5C/);
+  assert.match(navigationStyles, /--saivie-border:\s*#EDE6D8/);
+});
+
 test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
-  assert.match(source, /border border-\[#21241F\] bg-\[#21241F\].*data-testid="consultation-reason-entry"/);
-  assert.match(source, /className="text-\[10px\] font-semibold uppercase tracking-\[0\.16em\] text-white\/75">\s*Chief complaint ·/);
+  assert.match(source, /rounded-\[24px\] bg-\[#252822\].*data-testid="consultation-reason-entry"/);
+  assert.match(source, /className="text-xs font-semibold uppercase tracking-\[0\.16em\] text-\[#F0D9E5\]">\s*Chief complaint ·/);
+  assert.match(source, /text-\[26px\] font-medium tracking-\[-0\.01em\]/);
   for (const selector of [
     'data-testid="consultation-reason-screen"',
     'data-testid="consultation-reason-entry"',

@@ -90,19 +90,23 @@ test("pre-visit layout shows complaint, brief, investigations, medicines and car
   ]) {
     assert.ok(html.includes(content), content);
   }
-  assert.ok(html.includes("Review in consultation"));
-  assert.ok(!html.includes(">Edit<"));
+  assert.ok(html.includes(">Edit</button>"));
+  assert.ok(html.includes('data-testid="pregnancy-edit-complaint"'));
+  assert.ok(html.includes("bg-[#21241F]"));
+  assert.ok(html.includes("text-[#6E415F]"));
+  assert.doesNotMatch(html, /#5B3FD0|#FAF9FD|#1E1B3A/);
+  assert.ok(!html.includes("Review in consultation"));
 });
 
 test("read-only pre-visit hides care-team assignment controls", () => {
   const html = render(false);
   assert.ok(!html.includes("Assign to reception"));
-  assert.ok(html.includes("Patient details are collected by the patient or reception"));
+  assert.ok(html.includes("This view is read-only. Patient details are not entered by the clinician here."));
   assert.match(html, /disabled=""/);
 });
 
 test("reception can update intake without adding clinician edit controls", () => {
   const html = render(false, true);
   assert.ok(html.includes("Update intake details"));
-  assert.ok(!html.includes(">Edit<"));
+  assert.ok(!html.includes("Edit intake details"));
 });

@@ -16,7 +16,24 @@
   overflow: hidden;
 }
 .portal-shell > .portal-panel:only-child { margin-left: 16px; }
-.portal-shell[data-workspace="consultation"] { background: var(--saivie-page); }
+.portal-shell[data-workspace="consultation"] {
+  --saivie-page: #F9F5E7;
+  --saivie-ivory: #FEFAF6;
+  --saivie-sage: #F4E8EE;
+  --saivie-blush: #EBC4BC;
+  --saivie-plum: #2A2622;
+  --saivie-teal: #6A3B5C;
+  --saivie-rose: #974946;
+  --saivie-gold: #7A4700;
+  --saivie-surface-muted: #F9F5E7;
+  --saivie-surface-blush: #F4E8EE;
+  --saivie-text: #2A2622;
+  --saivie-primary-action: #252822;
+  --saivie-primary-action-text: #FFFFFF;
+  --saivie-border: #EDE6D8;
+  --saivie-control-border: #DDD3C2;
+  background: var(--saivie-page);
+}
 .portal-shell[data-workspace="consultation"] > .portal-panel {
   margin: 0;
   border-radius: 0;

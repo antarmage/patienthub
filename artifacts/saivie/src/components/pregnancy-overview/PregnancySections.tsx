@@ -6,7 +6,7 @@ import { PatientVisitTimeline } from "@/components/PatientVisitTimeline";
 import type { SummaryLab } from "@/lib/patientSummary";
 
 export const pregnancyCard =
-  "min-w-0 rounded-2xl border border-saivie-border bg-white p-4 sm:p-5";
+  "min-w-0 rounded-2xl border border-saivie-border bg-saivie-ivory p-4 sm:p-5";
 
 export function PregnancyEpisodeSelector({
   episodes,

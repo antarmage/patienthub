@@ -43,7 +43,7 @@ import type {
 
 const dateLabel = (value: string | null) => value || "Not recorded";
 const card =
-  "min-w-0 rounded-2xl border border-saivie-border bg-white p-4 sm:p-5";
+  "min-w-0 rounded-2xl border border-saivie-border bg-saivie-ivory p-4 sm:p-5";
 function MeasurementGraphs({
   trends,
   details,
