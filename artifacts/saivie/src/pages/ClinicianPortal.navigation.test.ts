@@ -86,14 +86,14 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
 });
 
-test("Copilot changes role by consultation stage and keeps clinical actions clinician-controlled", () => {
+test("Copilot keeps clinical actions clinician-controlled without the removed evidence panel", () => {
   assert.match(source, /consultationCopilotRoles\[consultationStep\]\.title/);
   assert.match(source, /data-testid="consultation-copilot-stage-role"/);
   assert.match(source, /data-copilot-stage=\{consultationStep\}/);
   assert.match(source, /data-testid="consultation-copilot-examination-prompt"/);
   assert.match(source, /focusExaminationCopilotArea\(prompt\.area\)/);
   assert.match(source, /Copilot never fills examination findings/);
-  assert.match(source, /data-testid="consultation-copilot-evidence-prompt"/);
+  assert.doesNotMatch(source, /consultation-copilot-evidence-prompt/);
   assert.match(source, /data-testid="consultation-copilot-plan-prompt"/);
   assert.match(source, /toggleInvestigation\(suggestion\.testName\)/);
   assert.match(source, /toggleCopilotFollowUp\(suggestion\.text\)/);
@@ -137,19 +137,20 @@ test("Reason screen presents the complaint, duration, red flags, symptoms and re
   assert.match(source, /updateReasonNoteSection\('Symptoms selected'/);
 });
 
-test("Assessment & plan presents diagnosis and actionable plan cards while preserving evidence review", () => {
+test("Assessment & plan presents diagnoses and actionable plan cards without the impression panel", () => {
   assert.match(source, /data-testid="consultation-plan-screen"/);
   assert.match(source, /Assessment &amp; plan/);
+  assert.match(source, /<IcdDiagnosisEditor/);
   assert.match(source, /aria-label="Tests"[^>]*data-testid="consultation-plan-tests"/);
   assert.match(source, /toggleInvestigation\(test\)/);
   assert.match(source, /aria-label="Medicines"[^>]*data-testid="consultation-plan-medicines"/);
   assert.match(source, /onClick=\{openMedicine\}/);
   assert.match(source, /aria-label="Follow-up and advice"[^>]*data-testid="consultation-plan-follow-up"/);
-  assert.match(source, /data-testid="consultation-assessment-details"/);
+  assert.doesNotMatch(source, /Clinical impression &amp; evidence review|consultation-assessment-details/);
   assert.match(source, /data-testid="input-consultation-plan"/);
   assert.match(source, /changes are saved with the consultation note/);
-  assert.match(source, /const focusConsultationAssessment = \(\) =>/);
-  assert.match(source, /if \(details\) details\.open = true/);
+  assert.match(source, /const focusConsultationDiagnosis = \(\) =>/);
+  assert.match(source, /Search ICD-10 code or diagnosis/);
 });
 
 test("Review & finish uses record-backed checks and saves before completing the visit", () => {
@@ -157,7 +158,8 @@ test("Review & finish uses record-backed checks and saves before completing the 
   assert.match(source, /data-testid="consultation-review-save-status"/);
   assert.match(source, /reviewedFlaggedResultCount/);
   assert.match(source, /The record lists \{stoppedFolicAcidMedication\.name\} as/);
-  assert.match(source, /onClick=\{openConsultationEvidenceReview\}/);
+  assert.doesNotMatch(source, /openConsultationEvidenceReview|>Review evidence</);
+  assert.match(source, /previously reviewed/);
   assert.match(source, /onClick=\{reviewMedicationHistory\}/);
   assert.match(source, /if \(consultationCanSave && !consultationNoteSaved && !\(await saveConsultationNote\(\)\)\) return/);
   assert.match(source, /Retry diagnosis history before signing/);

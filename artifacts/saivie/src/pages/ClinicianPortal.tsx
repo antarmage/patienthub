@@ -48,10 +48,9 @@ import { PatientVisitTimeline, visitMedicines, visitTests } from "@/components/P
 import { readAppointmentHistory, visitTrail } from "@/lib/visitTrail";
 import { clinicalVitalTrends } from "@/lib/patientSummary";
 import { receptionRequest } from "@/lib/authenticatedFetch";
-import { ConsultationAssessment } from "@/components/ConsultationAssessment";
 import { ConceptionHistory } from "@/components/ConceptionHistory";
 import { conceptionHistory } from "@/lib/conceptionHistory";
-import { assembleEvidence, assessmentText, evidenceKey, readAssessment, type AssessmentDraft } from "@/lib/consultationAssessment";
+import { assembleEvidence, assessmentText, evidenceKey, readAssessment } from "@/lib/consultationAssessment";
 import { PatientReportsList, ReportViewButton, reportFileLink, reportKind } from "@/components/PatientReports";
 import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
 import { fetchDirectoryAppointments, directoryPatientIds, type DirectoryAppointment } from "@/lib/patientDirectory";
@@ -204,8 +203,8 @@ const consultationCopilotRoles: Record<ConsultationStep, { title: string; descri
     description: "Use chart cues to choose an area. Copilot never fills examination findings.",
   },
   evidence: {
-    title: "Review the evidence",
-    description: "Surface relevant chart evidence that has not yet been marked reviewed.",
+    title: "Build a reviewable plan",
+    description: "Use the diagnosis and plan controls to document decisions. Chart information remains available in the patient record.",
   },
   plan: {
     title: "Build a reviewable plan",
@@ -510,7 +509,6 @@ export default function ClinicianPortal() {
     }
   }, [careMode, patientDetailTab]);
   const [consultationEdits, setConsultationEdits] = useState<ConsultationSurveyEdits>({ answers: {} });
-  const [assessmentEdits, setAssessmentEdits] = useState<{ key: string; draft: AssessmentDraft } | null>(null);
   const [notePreviewOpen, setNotePreviewOpen] = useState(false);
   const [consultationReviewOpen, setConsultationReviewOpen] = useState(false);
   const [consultationReviewTab, setConsultationReviewTab] = useState<"prescription" | "summary">("prescription");
@@ -1517,8 +1515,7 @@ export default function ClinicianPortal() {
     : [];
   const consultationPlanItemCount = orderedConsultationTests.length + consultationVisitMedicines.length + (soapPlanDraft.trim() ? 1 : 0);
   const selectedInvestigations = new Set(orderedConsultationTests);
-  const assessmentDraft = assessmentEdits?.key === consultationSurveyKey ? assessmentEdits.draft
-    : readAssessment(assessmentVisit?.assessmentDetails, soapAssessmentDraft || assessmentVisit?.assessment || assessmentVisit?.diagnosis || "");
+  const assessmentDraft = readAssessment(assessmentVisit?.assessmentDetails, soapAssessmentDraft || assessmentVisit?.assessment || assessmentVisit?.diagnosis || "");
   const consultationAssessmentText = assessmentText(assessmentDraft);
   const conception = conceptionHistory(surveyPatient?.history, selectedPatient?.lmp, activeAppointment?.id || selectedPatient?.appointmentId);
   const evidenceFacts = [...(showPregnancyContext && conception.method ? [{
@@ -1542,9 +1539,6 @@ export default function ClinicianPortal() {
     const fact = evidenceFacts.find((item) => item.id === `lab:${result.id}`);
     return fact && assessmentDraft.evidence.some((review) => review.reviewed && evidenceKey(review) === evidenceKey(fact));
   }).length;
-  const unreviewedCopilotEvidence = evidenceFacts.filter((fact) => fact.relevant &&
-    !assessmentDraft.evidence.some((review) => review.reviewed && evidenceKey(review) === evidenceKey(fact)),
-  ).slice(0, 4);
   const copilotHasMedicationReview = Boolean(stoppedFolicAcidMedication && !folicAcidIncludedInVisitPrescription);
   const folicAcidFollowUpText = stoppedFolicAcidMedication
     ? `Review whether ${stoppedFolicAcidMedication.name} should be included in this visit's plan; confirm the previous discontinuation with the patient.`
@@ -1554,23 +1548,7 @@ export default function ClinicianPortal() {
     ? reasonCopilotSuggestionsForVisit.length
     : consultationStep === "examine"
       ? examinationCopilotPromptsForVisit.length
-      : consultationStep === "evidence"
-        ? unreviewedCopilotEvidence.length
-        : planCopilotSuggestionsForVisit.length + Number(copilotHasMedicationReview);
-  const assessmentSources = [
-    { name: 'patient history', query: patientsQuery },
-    { name: 'appointment context', query: appointmentsQuery },
-    { name: 'laboratory results', query: labResultsQuery },
-    { name: 'reports', query: patientDocumentsQuery },
-    { name: 'previous visits', query: visitHistoryQuery },
-  ];
-  const assessmentMissing = [
-    patientsQuery.isSuccess && !evidenceFacts.some((fact) => fact.id.startsWith('history:')) ? 'No survey/history answers recorded for this appointment.' : '',
-    visitHistoryQuery.isSuccess && !consultationObjective ? 'Examination findings not recorded for this visit.' : '',
-    labResultsQuery.isSuccess && !labResults.length ? 'No laboratory results in the available record (not a normal result).' : '',
-    patientDocumentsQuery.isSuccess && !evidenceFacts.some((fact) => fact.id.startsWith('document:')) ? 'No uploaded lab/USG reports available.' : '',
-    visitTests(assessmentVisit).length ? `Tests ordered: ${visitTests(assessmentVisit).join(', ')}. Completion is not linked here; check reports for results.` : '',
-  ].filter(Boolean);
+      : planCopilotSuggestionsForVisit.length + Number(copilotHasMedicationReview);
   useEffect(() => {
     setConsultationEdits({ answers: {} });
     setSavedConsultationSnapshot(null);
@@ -1799,7 +1777,6 @@ export default function ClinicianPortal() {
     setPatientDetailTab('summary');
     setConsultationStep('reason');
     setConsultationEdits({ answers: {} });
-    setAssessmentEdits(null);
     setSavedConsultationSnapshot(null);
     setSoapSavedMsg(null);
     setNotePreviewOpen(false);
@@ -1909,7 +1886,6 @@ export default function ClinicianPortal() {
               setSoapSubjectiveDraft(data.soap.subjective || '');
               setSoapObjectiveDraft(data.soap.objective || '');
               setSoapAssessmentDraft(data.soap.assessment || '');
-              setAssessmentEdits({ key: consultationSurveyKey, draft: { ...assessmentDraft, impression: data.soap.assessment || '' } });
               setSoapPlanDraft(data.soap.plan || '');
             }
           } finally {
@@ -1980,12 +1956,12 @@ export default function ClinicianPortal() {
     if (!alreadyAccepted) focusExaminationCopilotArea(prompt.area);
   };
 
-  const focusConsultationAssessment = () => {
-    setConsultationStep('evidence');
+  const focusConsultationDiagnosis = () => {
+    setConsultationStep('plan');
     requestAnimationFrame(() => {
-      const details = document.querySelector<HTMLDetailsElement>('[data-testid="consultation-assessment-details"]');
-      if (details) details.open = true;
-      document.getElementById('input-consultation-assessment')?.focus();
+      const diagnosisInput = document.querySelector<HTMLInputElement>('[aria-label="Search ICD-10 code or diagnosis"]');
+      diagnosisInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      diagnosisInput?.focus();
     });
   };
 
@@ -2062,7 +2038,7 @@ export default function ClinicianPortal() {
             ...(objectiveEdits?.key === consultationSurveyKey || obstetricEdits?.key === consultationSurveyKey ? { objective: consultationObjective } : {}),
             examination,
             ...(!assessmentVisit?.providerId ? { providerId: activeAppointment?.providerId || clinicianProvider?.id || null } : {}),
-            ...(consultationAssessmentText || savedConsultationSnapshot?.[2] || assessmentEdits?.key === consultationSurveyKey ? {
+            ...(consultationAssessmentText || savedConsultationSnapshot?.[2] ? {
               assessment: consultationAssessmentText, assessmentDetails: assessmentDraft,
             } : {}),
             ...(soapPlanDraft || savedConsultationSnapshot?.[3] ? { planNotes: soapPlanDraft } : {}),
@@ -2119,27 +2095,16 @@ export default function ClinicianPortal() {
     }
   };
 
-  const consultationHasContent = historyDirty || selectedDirections.length > 0 || diagnosesDirty || obstetricDirty || objectiveEdits?.key === consultationSurveyKey || consultationTests !== null || assessmentEdits?.key === consultationSurveyKey || [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft].some((value) => value.trim());
+  const consultationHasContent = historyDirty || selectedDirections.length > 0 || diagnosesDirty || obstetricDirty || objectiveEdits?.key === consultationSurveyKey || consultationTests !== null || [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft].some((value) => value.trim());
   const consultationCanSave = consultationHasContent || Boolean(savedConsultationSnapshot?.some((value) => value.trim()));
   const consultationNoteSaved = !historyDirty && !diagnosesDirty && !obstetricDirty && (JSON.stringify(savedConsultationSnapshot) === JSON.stringify([soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft, JSON.stringify(orderedConsultationTests), JSON.stringify(assessmentDraft), JSON.stringify(historyDraft)]) ||
-    (!savedConsultationSnapshot && assessmentEdits?.key !== consultationSurveyKey && Boolean(assessmentVisit) &&
+    (!savedConsultationSnapshot && Boolean(assessmentVisit) &&
       objectiveEdits?.key !== consultationSurveyKey && consultationTests === null && ![soapSubjectiveDraft, soapAssessmentDraft, soapPlanDraft].some((value) => value.trim())));
   const saveAndContinueConsultation = async () => {
     if (await saveConsultationNote()) {
       if (activeConsultationScreenIndex < consultationScreens.length - 1) setConsultationStep(consultationScreens[activeConsultationScreenIndex + 1].id);
       else setNotePreviewOpen(true);
     }
-  };
-  const openConsultationEvidenceReview = () => {
-    setConsultationReviewOpen(false);
-    setConsultationStep('evidence');
-    requestAnimationFrame(() => {
-      const details = document.querySelector<HTMLDetailsElement>('[data-testid="consultation-assessment-details"]');
-      if (details) {
-        details.open = true;
-        details.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    });
   };
   const reviewMedicationHistory = () => {
     setConsultationReviewOpen(false);
@@ -2156,7 +2121,7 @@ export default function ClinicianPortal() {
     { label: 'Reason', done: Boolean(soapSubjectiveDraft.trim()) },
     { label: 'History', done: selectedDirections.length > 0 },
     { label: 'Examination', done: Boolean(consultationObjective.trim()) },
-    { label: 'Assessment', done: Boolean(assessmentDraft.impression.trim()) },
+    { label: 'Assessment', done: selectedDiagnoses.length > 0 || Boolean(consultationAssessmentText.trim()) },
     { label: 'Plan', done: Boolean(soapPlanDraft.trim()) },
   ];
   const openMedicine = () => { setPatientDetailTab('medicine'); setMedicineFilter("active"); setShowAddMedRow(true); };
@@ -5454,22 +5419,6 @@ export default function ClinicianPortal() {
                             loading={diagnosisHistoryQuery.isLoading}
                             error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}
                             retry={() => { void diagnosisHistoryQuery.refetch(); }} />
-                          <details className="rounded-2xl border border-saivie-border bg-saivie-ivory px-4 py-3" data-testid="consultation-assessment-details"
-                            open={Boolean(assessmentDraft.impression.trim() || assessmentDraft.status || assessmentDraft.reasoning.trim() || assessmentDraft.evidence.length)}>
-                            <summary className="cursor-pointer text-sm font-semibold text-saivie-plum">Clinical impression &amp; evidence review</summary>
-                            <div className="mt-3">
-                              <ConsultationAssessment key={consultationSurveyKey} draft={assessmentDraft}
-                                onChange={(draft) => setAssessmentEdits({ key: consultationSurveyKey, draft })}
-                                facts={evidenceFacts}
-                                diagnoses={[...new Set<string>(visitHistory.map((visit: { diagnosis?: string; assessmentDetails?: unknown }) =>
-                                  visit.diagnosis || readAssessment(visit.assessmentDetails).impression).filter(Boolean))]}
-                                loading={assessmentSources.some((source) => source.query.isLoading)}
-                                errors={assessmentSources.filter((source) => source.query.isError).map((source) => source.name)}
-                                onRetry={() => { assessmentSources.filter((source) => source.query.isError).forEach((source) => source.query.refetch()); }}
-                                missing={assessmentMissing} />
-                            </div>
-                          </details>
-
                           <div className="grid gap-3 md:grid-cols-3" data-testid="consultation-plan-orders">
                             <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
                               <div className="flex items-center justify-between gap-2">
@@ -5536,7 +5485,7 @@ export default function ClinicianPortal() {
                       <CardContent className="p-3">
                         <div className="grid grid-cols-3 gap-1.5">
                           <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={() => setPatientDetailTab('investigations')} data-testid="quick-action-tests"><FlaskConical className="h-4 w-4" />Order tests</button>
-                          <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={focusConsultationAssessment} data-testid="quick-action-diagnosis"><Stethoscope className="h-4 w-4" />Add diagnosis</button>
+                          <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={focusConsultationDiagnosis} data-testid="quick-action-diagnosis"><Stethoscope className="h-4 w-4" />Add diagnosis</button>
                           <button type="button" className="flex flex-col items-center gap-2 rounded-md border border-saivie-border px-1 py-2.5 text-[10px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={openMedicine} data-testid="quick-action-medication"><Pill className="h-4 w-4" />Add medication</button>
                         </div>
                         <div className="mt-4 flex justify-between text-[10px] font-semibold text-saivie-teal"><span>Documentation progress</span><span>{consultationChecklist.filter((item) => item.done).length}/5</span></div>
@@ -5619,7 +5568,6 @@ export default function ClinicianPortal() {
                             <p className="mt-2 text-[10px] text-saivie-plum">Review adherence, response and side effects.</p>
                           </div>
                         )}
-                        <Button type="button" variant="ghost" size="sm" className="h-7 w-full justify-between px-1 text-[10px] text-saivie-teal" onClick={() => setConsultationStep('evidence')}>Review evidence <ChevronRight className="h-3 w-3" /></Button>
                       </CardContent>}
                     </Card>
 
@@ -5684,17 +5632,16 @@ export default function ClinicianPortal() {
                           {labResultsQuery.isSuccess && flaggedLabResults.length > 0 && <div className="rounded-xl border border-[#EBC4BC] bg-[#F8E6E1] p-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="text-xs font-semibold text-[#873C35]">Flagged results</p>
-                              <span className="text-[10px] text-[#873C35]">{reviewedFlaggedResultCount} of {flaggedLabResults.length} marked reviewed</span>
+                              <span className="text-[10px] text-[#873C35]">{reviewedFlaggedResultCount} of {flaggedLabResults.length} previously reviewed</span>
                             </div>
                             <ul className="mt-2 space-y-1.5">{flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) => {
                               const fact = evidenceFacts.find((item) => item.id === `lab:${result.id}`);
                               const reviewed = Boolean(fact && assessmentDraft.evidence.some((item) => item.reviewed && evidenceKey(item) === evidenceKey(fact)));
                               return <li key={result.id} className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-[#873C35]">
                                 <span className="font-medium">{result.testName || 'Lab result'} · {recordedLabValue(result) || 'Value not recorded'} · {result.status}</span>
-                                <span className="text-[10px]">{reviewed ? "Reviewed in evidence" : "Needs review"}</span>
+                                <span className="text-[10px]">{reviewed ? "Previously reviewed" : "Needs review"}</span>
                               </li>;
                             })}</ul>
-                            <button type="button" className="mt-2 text-xs font-semibold text-[#6A3B5C] underline" onClick={openConsultationEvidenceReview}>Review evidence</button>
                           </div>}
                           {medicationsQuery.isLoading && <p role="status" className="text-xs text-saivie-plum">Checking medication history…</p>}
                           {medicationsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check medication history. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
@@ -5798,21 +5745,7 @@ export default function ClinicianPortal() {
                           {visitHistoryQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not load this visit’s examination. <button type="button" className="underline" onClick={() => void visitHistoryQuery.refetch()}>Retry</button></p>}
                           {!examinationCopilotPromptsForVisit.length && labResultsQuery.isSuccess && visitHistoryQuery.isSuccess && <p className="text-xs text-[#6E655F]">No chart-backed examination prompts right now. Record only findings you assess.</p>}
                         </>}
-                        {consultationStep === "evidence" && <>
-                          <p className="text-[10px] font-semibold uppercase tracking-wide text-saivie-plum">Relevant evidence awaiting review</p>
-                          {unreviewedCopilotEvidence.map((fact) => <div key={fact.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2" data-testid="consultation-copilot-evidence-prompt">
-                            <span className="min-w-0 flex-1">
-                              <span className="block text-sm font-semibold text-[#6A3B5C]">{fact.label}</span>
-                              <span className="mt-0.5 block text-xs text-[#6E655F]">{String(fact.value || "Evidence in patient record")}</span>
-                            </span>
-                            <button type="button" className="rounded-full bg-[#F4E8EE] px-3 py-1.5 text-xs font-semibold text-[#6A3B5C]"
-                              onClick={openConsultationEvidenceReview}>Review</button>
-                          </div>)}
-                          {assessmentSources.some((source) => source.query.isLoading) && <p role="status" className="text-xs text-[#6E655F]">Loading relevant chart evidence…</p>}
-                          {assessmentSources.some((source) => source.query.isError) && <p role="alert" className="text-xs text-rose-700">Some chart evidence could not be loaded. Use the evidence panel to retry.</p>}
-                          {!unreviewedCopilotEvidence.length && !assessmentSources.some((source) => source.query.isLoading || source.query.isError) && <p className="text-xs text-[#6E655F]">No pending relevant evidence cues. Continue reviewing the evidence panel.</p>}
-                        </>}
-                        {consultationStep === "plan" && <>
+                        {(consultationStep === "plan" || consultationStep === "evidence") && <>
                           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">Consider adding · you decide</p>
                           <p className="text-xs text-[#6E655F]">Select a test or follow-up to add it to this visit plan. Copilot never prescribes medication.</p>
                           {planCopilotSuggestionsForVisit.map((suggestion) => {
@@ -5864,11 +5797,11 @@ export default function ClinicianPortal() {
                         }}>Prescribe</button>
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
                           event.currentTarget.closest('details')?.removeAttribute('open');
-                          focusConsultationAssessment();
+                          focusConsultationDiagnosis();
                         }}>Diagnosis</button>
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
                           event.currentTarget.closest('details')?.removeAttribute('open');
-                          setConsultationStep('evidence');
+                          setConsultationStep('plan');
                           requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-testid="input-consultation-plan"]')?.focus());
                         }}>Advice</button>
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
