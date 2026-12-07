@@ -35,6 +35,7 @@ import { VitalsSparklineGrid } from "@/components/VitalsSparklineGrid";
 import { ConsultationVitalsTrends } from "@/components/ConsultationVitalsTrends";
 import { PatientSummaryDashboard } from "@/components/PatientSummaryDashboard";
 import { recordedLabValue } from "@/lib/labReading";
+import { reasonCopilotQuestions, reasonCopilotSuggestions, toggleReasonCopilotQuestion } from "@/lib/reasonCopilot";
 import { MenopauseCare } from "@/components/MenopauseCare";
 import { DoctorDashboard } from "@/components/DoctorDashboard";
 import { ClinicalPatientList } from "@/components/ClinicalPatientList";
@@ -882,6 +883,30 @@ export default function ClinicianPortal() {
   const activeContextMedications = medications.filter((medication: { status?: string }) =>
     !medication.status || medication.status.toLowerCase() === 'active',
   );
+  const copilotSuggestions = reasonCopilotSuggestions(
+    flaggedLabResults.map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) => ({
+      id: result.id,
+      testName: result.testName,
+      status: result.status,
+      value: recordedLabValue(result),
+    })),
+    medicationsQuery.isSuccess
+      ? pastMedicationRecords.map((medication: { id: number; name?: string; status?: string }) => ({
+        id: medication.id,
+        name: medication.name,
+        status: medication.status,
+      }))
+      : [],
+    medicationsQuery.isSuccess
+      ? previousVisitPrescriptionItems.map((item: any) => typeof item === 'string'
+        ? item
+        : String(item.name || item.medication || item.drug || '')).filter((name: string) => name.trim())
+      : [],
+    medicationsQuery.isSuccess
+      ? activeContextMedications.map((medication: { name?: string }) => medication.name || '')
+      : [],
+  );
+  const addedCopilotQuestions = new Set(reasonCopilotQuestions(soapSubjectiveDraft));
   const activeConsultationScreenIndex = consultationScreens.findIndex((screen) =>
     screen.matches.includes(consultationStep),
   );
@@ -1850,6 +1875,10 @@ export default function ClinicianPortal() {
       const existing = current.split('\n').filter((line) => !line.startsWith(marker)).join('\n').trim();
       return [existing, value.trim() ? `${marker} ${value.trim()}` : ''].filter(Boolean).join('\n');
     });
+  };
+
+  const toggleCopilotQuestion = (question: string) => {
+    setSoapSubjectiveDraft((current) => toggleReasonCopilotQuestion(current, question));
   };
 
   const toggleReasonFlag = (flag: string) => {
@@ -5541,21 +5570,27 @@ export default function ClinicianPortal() {
                       <Mic className="h-5 w-5" />
                     </Button>
                     <details className="group relative">
-                      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DDD3C2] bg-saivie-ivory px-3 text-sm font-semibold text-[#6A3B5C] [&::-webkit-details-marker]:hidden"><Sparkles className="h-4 w-4" />Copilot · 3</summary>
-                      <div className="absolute bottom-14 left-0 z-50 grid w-[min(360px,calc(100vw-2rem))] gap-2 rounded-[18px] border border-saivie-border bg-saivie-ivory p-3 shadow-[0_12px_32px_rgba(60,40,30,0.2)]">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">Review next · you decide</p>
-                        <button type="button" className="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2 text-left" onClick={() => {
-                          setConsultationStep('explore');
-                          requestAnimationFrame(() => document.querySelector('[data-testid="consultation-survey-review"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
-                        }}>
-                          <span><span className="block text-sm font-semibold text-[#6A3B5C]">Review patient survey and visit focus</span><span className="mt-0.5 block text-xs text-[#6E655F]">{answeredGuidedQuestionCount} answers · {selectedDirections.length} topics</span></span><span className="text-lg font-semibold text-[#7A4A6B]">+</span>
-                        </button>
-                        <button type="button" className="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2 text-left" onClick={() => setPatientDetailTab('investigations')}>
-                          <span><span className="block text-sm font-semibold text-[#6A3B5C]">Review investigations</span><span className="mt-0.5 block text-xs text-[#6E655F]">{flaggedLabResults.length} flagged · {labResults.length} reports on file</span></span><span className="text-lg font-semibold text-[#7A4A6B]">+</span>
-                        </button>
-                        <button type="button" className="flex min-h-[52px] items-center justify-between gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2 text-left" onClick={() => setConsultationStep('evidence')}>
-                          <span><span className="block text-sm font-semibold text-[#6A3B5C]">Review visit plan</span><span className="mt-0.5 block text-xs text-[#6E655F]">Review documented next steps</span></span><span className="text-lg font-semibold text-[#7A4A6B]">+</span>
-                        </button>
+                      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#DDD3C2] bg-saivie-ivory px-3 text-sm font-semibold text-[#6A3B5C] [&::-webkit-details-marker]:hidden"><Sparkles className="h-4 w-4" />Copilot · {copilotSuggestions.length}</summary>
+                      <div className="absolute bottom-14 left-0 z-50 grid max-h-[min(70vh,28rem)] w-[min(360px,calc(100vw-2rem))] gap-2 overflow-y-auto rounded-[18px] border border-saivie-border bg-saivie-ivory p-3 shadow-[0_12px_32px_rgba(60,40,30,0.2)]" data-testid="consultation-copilot-suggestions">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">Questions to consider · you decide</p>
+                        {copilotSuggestions.map((suggestion) => {
+                          const added = addedCopilotQuestions.has(suggestion.question);
+                          return <div key={suggestion.id} className="flex items-center gap-3 rounded-xl border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-3 py-2">
+                            <span className="min-w-0 flex-1">
+                              <span className="block text-sm font-semibold text-[#6A3B5C]">{suggestion.question}</span>
+                              <span className="mt-0.5 block text-xs text-[#6E655F]">{suggestion.context}</span>
+                            </span>
+                            <button type="button" aria-label={`${added ? 'Remove' : 'Add'} suggested question: ${suggestion.question}`} aria-pressed={added}
+                              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${added ? 'bg-[#E8F7EF] text-[#0E6B47]' : 'bg-[#F4E8EE] text-[#6A3B5C]'}`}
+                              onClick={() => toggleCopilotQuestion(suggestion.question)}>
+                              {added ? <Check className="h-4 w-4" /> : '+'}
+                            </button>
+                          </div>;
+                        })}
+                        {(labResultsQuery.isLoading || medicationsQuery.isLoading) && <p role="status" className="text-xs text-[#6E655F]">Checking patient records…</p>}
+                        {labResultsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check lab results. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>}
+                        {medicationsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not check medication history. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
+                        {copilotSuggestions.length === 0 && labResultsQuery.isSuccess && medicationsQuery.isSuccess && <p className="text-xs text-[#6E655F]">No record-backed questions to suggest right now.</p>}
                       </div>
                     </details>
                     <details className="group relative">

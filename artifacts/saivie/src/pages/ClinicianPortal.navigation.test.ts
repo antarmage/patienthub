@@ -72,7 +72,10 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /bg-\[#6A3B5C\].*data-testid="consultation-why-banner"/);
   assert.match(source, /selected \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
   assert.match(source, /aria-label="Dictate complaint"/);
-  assert.match(source, /Copilot · 3/);
+  assert.match(source, /Copilot · \{copilotSuggestions\.length\}/);
+  assert.match(source, /aria-label=\{\`\$\{added \? 'Remove' : 'Add'\} suggested question:/);
+  assert.match(source, /toggleCopilotQuestion\(suggestion\.question\)/);
+  assert.match(source, /No record-backed questions to suggest right now\./);
   assert.match(source, /h-\[92px\]/);
   assert.match(source, /aria-label="Needs your attention"/);
   assert.match(source, /data-testid="consultation-review"/);
