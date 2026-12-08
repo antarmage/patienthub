@@ -1428,6 +1428,56 @@ export default function ClinicianPortal() {
     displayHistoryValue(recordHistory.allergies).replace(/^/u, 'Allergies: '),
   ].filter((value) => !/^(?:Surgical|Medical|Medicines|Allergies):\s*$/.test(value)).join(' · ');
   const patientVitals = activeAppointment?.vitals || selectedPatient?.appointmentVitals || {};
+  const patientProfileHistory = selectedPatient?.history || {};
+  const patientIntakeHistory = patientProfileHistory.onboarding || {};
+  const patientLifestyleHistory = patientIntakeHistory.lifestyle || {};
+  const patientGynecologyHistory = patientIntakeHistory.gyn || {};
+  const relationshipStatus = displayHistoryValue(patientLifestyleHistory.relationship);
+  const marriedSince = displayHistoryValue(
+    patientProfileHistory.obstetric?.marriedSince ||
+      patientLifestyleHistory.marriedSince ||
+      patientProfileHistory.marriedSince,
+  );
+  const maritalSummary = relationshipStatus.toLowerCase() === 'married' && marriedSince
+    ? `Married · since ${marriedSince}`
+    : relationshipStatus || marriedSince || 'Not recorded';
+  const summaryPatientFields = [
+    {
+      label: 'LMP',
+      value: selectedPatient?.lmp
+        ? new Date(selectedPatient.lmp).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+        : 'Not recorded',
+    },
+    {
+      label: 'CYCLE LENGTH',
+      value: selectedPatient?.cycleLength
+        ? `${selectedPatient.cycleLength} days`
+        : displayHistoryValue(patientIntakeHistory.cycle?.cycleLength) || 'Not recorded',
+    },
+    ...(showPregnancyContext ? [{
+      label: 'POG · LMP ESTIMATE',
+      value: pregnancyContext
+        ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d · EDD ${pregnancyContext.dueDate}`
+        : 'Valid LMP required',
+    }] : []),
+    {
+      label: 'BLOOD GROUP',
+      value: displayHistoryValue(
+        selectedPatient?.bloodGroup ||
+          patientProfileHistory.obstetric?.bloodGroup ||
+          patientProfileHistory.medical?.bloodGroup,
+      ) || 'Not recorded',
+    },
+    {
+      label: 'ALLERGIES',
+      value: displayHistoryValue(patientProfileHistory.allergies) || 'Not recorded',
+    },
+    { label: 'MARRIED SINCE', value: maritalSummary },
+    {
+      label: 'CONTRACEPTION',
+      value: displayHistoryValue(selectedPatient?.contraception || patientGynecologyHistory.birthControl) || 'Not recorded',
+    },
+  ];
   const displayedPatientAge = patientAge(surveyPatient || {}, indiaToday(), [...visitHistory, ...(appointmentHistoryQuery.data || [])]);
   const hpvClinicStatus = useHpvClinicStatuses([selectedPatient?.id]);
   const selectedHpvClinicStatus = hpvClinicStatus(selectedPatient?.id);
@@ -4749,37 +4799,69 @@ export default function ClinicianPortal() {
         {activeView === 'patient_detail' && selectedPatient && (
           <div className={`flex-1 flex flex-col overflow-hidden z-0 relative ${patientDetailTab === 'consultation' ? 'md:pl-[240px]' : patientDetailTab === 'summary' && isPatientOverview ? 'md:pl-[340px]' : isPatientOverview ? 'md:pl-[184px]' : ''}`} data-testid="patient-workspace">
             {isPatientOverview && patientDetailTab !== 'consultation' && (
-              <aside className={`absolute inset-y-0 left-0 z-20 hidden flex-col overflow-y-auto bg-saivie-plum text-white md:flex ${patientDetailTab === 'summary' ? 'w-[340px] px-6 py-7' : 'w-[184px] p-3'}`} data-testid="consultation-patient-rail" aria-label="Patient context">
-                <div className="flex items-start justify-between gap-2 p-2">
-                  <Avatar className="h-8 w-8"><AvatarFallback className="bg-saivie-ivory text-xs font-semibold text-saivie-teal">{getInitials(selectedPatient.name)}</AvatarFallback></Avatar>
-                  <button type="button" onClick={() => setActiveView('patient_list')} className="text-[11px] font-medium text-white">View all <ArrowUpRight className="inline h-3 w-3" /></button>
+              <aside className={`absolute inset-y-0 left-0 z-20 hidden flex-col overflow-y-auto bg-saivie-plum text-white md:flex ${patientDetailTab === 'summary' ? 'w-[340px] px-6 py-7' : 'w-[184px] p-3'}`} data-testid="consultation-patient-rail" aria-label={patientDetailTab === 'summary' ? 'Patient details' : 'Patient context'}>
+                <div className={`flex items-start justify-between gap-3 ${patientDetailTab === 'summary' ? '' : 'p-2'}`}>
+                  <Avatar className={patientDetailTab === 'summary' ? 'h-16 w-16 shrink-0 rounded-[20px]' : 'h-8 w-8'}>
+                    <AvatarFallback className={patientDetailTab === 'summary' ? 'rounded-[20px] bg-[#F4E8EE] text-[22px] font-semibold text-[#6A3B5C]' : 'bg-saivie-ivory text-xs font-semibold text-saivie-teal'}>{getInitials(selectedPatient.name)}</AvatarFallback>
+                  </Avatar>
+                  <button type="button" onClick={() => setActiveView('patient_list')} className={`min-h-11 px-2 font-medium text-white ${patientDetailTab === 'summary' ? 'text-[15px]' : 'text-[11px]'}`}>View all <ArrowUpRight className="inline h-3 w-3" /></button>
                 </div>
-                <div className="border-b border-white/20 px-2 pb-4 pt-1">
-                  <h2 className="text-xs font-semibold">{selectedPatient.name}</h2>
-                  <p className="mt-1 text-[10px] text-white/80">{displayedPatientAge !== null ? `${displayedPatientAge} years` : 'Age not recorded'} · {showPregnancyContext ? 'Pregnant' : selectedPatient.type || 'Patient'}</p>
-                  {selectedPatient.phone && <p className="mt-1 text-[10px]">{selectedPatient.phone}</p>}
+                <div className={`border-b border-white/20 ${patientDetailTab === 'summary' ? 'px-0 pb-5 pt-4' : 'px-2 pb-4 pt-1'}`}>
+                  <h2 className={patientDetailTab === 'summary' ? 'text-[26px] font-medium tracking-tight' : 'text-xs font-semibold'}>{selectedPatient.name}</h2>
+                  <p className={`mt-1 ${patientDetailTab === 'summary' ? 'text-[16px] text-[#E9D3DF]' : 'text-[10px] text-white/80'}`}>{displayedPatientAge !== null ? `${displayedPatientAge} years` : 'Age not recorded'} · {showPregnancyContext ? 'Pregnant' : selectedPatient.type || 'Patient'}</p>
+                  {selectedPatient.phone && <p className={`mt-1 ${patientDetailTab === 'summary' ? 'text-[16px] text-[#E9D3DF]' : 'text-[10px]'}`}>{selectedPatient.phone}</p>}
                 </div>
-                <dl className="space-y-4 px-2 py-4 text-xs">
-                  <div className="flex gap-2.5"><CalendarIcon className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">LMP</dt><dd className="mt-1 font-medium">{selectedPatient.lmp ? new Date(selectedPatient.lmp).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Not recorded'}</dd></div></div>
-                  <div className="flex gap-2.5"><Timer className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Cycle length</dt><dd className="mt-1 font-medium">{selectedPatient.cycleLength ? `${selectedPatient.cycleLength} days` : 'Not recorded'}</dd></div></div>
-                  {showPregnancyContext && <div className="flex gap-2.5"><Baby className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Pregnancy · LMP estimate</dt><dd className="mt-1 font-medium">{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d · EDD ${pregnancyContext.dueDate}` : 'Valid LMP required'}</dd></div></div>}
-                  <div className="flex gap-2.5"><Heart className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Blood group</dt><dd className="mt-1 font-medium">{selectedPatient.bloodGroup || selectedPatient.history?.obstetric?.bloodGroup || 'Not recorded'}</dd></div></div>
-                  <div className="flex gap-2.5"><Shield className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Allergies</dt><dd className="mt-1 font-medium">{selectedPatient.history?.allergies?.join(', ') || 'Not recorded'}</dd></div></div>
-                </dl>
-                <button type="button" className={`mb-3 rounded-lg border p-3 text-left ${selectedPatient.riskScore?.level === 'High' || selectedPatient.riskScore?.level === 'Critical' || selectedPatient.status === 'High Risk' ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-[#F1E8D9] bg-[#FFF7E8] text-[#7A4700]'}`} onClick={() => selectedPatient.riskScore ? setRiskDialogPatient(selectedPatient) : setPatientDetailTab('summary')}>
-                  <span className="flex items-center gap-2 text-[11px] font-semibold"><AlertTriangle className="h-4 w-4" />{selectedPatient.riskScore?.reviewRequired ? 'Assessment needs review' : 'Clinical risk'} <ChevronRight className="ml-auto h-3 w-3" /></span>
-                  <span className="mt-1.5 block text-xs">{selectedPatient.riskScore?.level || (selectedPatient.status === 'High Risk' ? 'High' : 'Not recorded')}</span>
-                  {(selectedPatient.riskScore?.summary || selectedPatient.riskScore?.factors?.[0]?.factor) && <span className="mt-1 block text-[10px] line-clamp-3">{selectedPatient.riskScore.summary || selectedPatient.riskScore.factors[0].factor}</span>}
+                {patientDetailTab === 'summary' ? (
+                  <dl className="my-7 flex flex-col gap-[18px]">
+                    {summaryPatientFields.map(({ label, value }) => (
+                      <div key={label} className="flex flex-col gap-[2px]">
+                        <dt className="text-[12px] tracking-[0.14em] text-[#E9D3DF]">{label}</dt>
+                        <dd className="break-words text-[18px] font-medium leading-6">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <dl className="space-y-4 px-2 py-4 text-xs">
+                    <div className="flex gap-2.5"><CalendarIcon className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">LMP</dt><dd className="mt-1 font-medium">{selectedPatient.lmp ? new Date(selectedPatient.lmp).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Not recorded'}</dd></div></div>
+                    <div className="flex gap-2.5"><Timer className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Cycle length</dt><dd className="mt-1 font-medium">{selectedPatient.cycleLength ? `${selectedPatient.cycleLength} days` : 'Not recorded'}</dd></div></div>
+                    {showPregnancyContext && <div className="flex gap-2.5"><Baby className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Pregnancy · LMP estimate</dt><dd className="mt-1 font-medium">{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d · EDD ${pregnancyContext.dueDate}` : 'Valid LMP required'}</dd></div></div>}
+                    <div className="flex gap-2.5"><Heart className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Blood group</dt><dd className="mt-1 font-medium">{selectedPatient.bloodGroup || selectedPatient.history?.obstetric?.bloodGroup || 'Not recorded'}</dd></div></div>
+                    <div className="flex gap-2.5"><Shield className="h-4 w-4 shrink-0 text-saivie-sage" /><div><dt className="text-white/70">Allergies</dt><dd className="mt-1 font-medium">{displayHistoryValue(selectedPatient.history?.allergies) || 'Not recorded'}</dd></div></div>
+                  </dl>
+                )}
+                <button
+                  type="button"
+                  className={`mb-3 flex w-full flex-col text-left ${patientDetailTab === 'summary'
+                    ? selectedPatient.riskScore?.level === 'High' || selectedPatient.riskScore?.level === 'Critical' || selectedPatient.status === 'High Risk'
+                      ? 'gap-[2px] rounded-[20px] border border-rose-200 bg-rose-50 px-[18px] py-4 text-rose-800'
+                      : 'gap-[2px] rounded-[20px] border border-[#F3DDB0] bg-[#FFF4DC] px-[18px] py-4 text-[#8A4800]'
+                    : selectedPatient.riskScore?.level === 'High' || selectedPatient.riskScore?.level === 'Critical' || selectedPatient.status === 'High Risk'
+                      ? 'rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800'
+                      : 'rounded-lg border border-[#F1E8D9] bg-[#FFF7E8] p-3 text-[#7A4700]'}`}
+                  onClick={() => selectedPatient.riskScore ? setRiskDialogPatient(selectedPatient) : setPatientDetailTab('summary')}
+                >
+                  <span className={patientDetailTab === 'summary' ? 'text-[14px] font-semibold' : 'flex items-center gap-2 text-[11px] font-semibold'}>
+                    ⚠ Clinical risk
+                    {patientDetailTab !== 'summary' && <ChevronRight className="ml-auto h-3 w-3" />}
+                  </span>
+                  <span className={patientDetailTab === 'summary' ? 'text-[20px] font-medium' : 'mt-1.5 block text-xs'}>
+                    {selectedPatient.riskScore?.level || (selectedPatient.status === 'High Risk' ? 'High' : 'Not recorded')}
+                  </span>
+                  {(selectedPatient.riskScore?.summary || selectedPatient.riskScore?.factors?.[0]?.factor) && (
+                    <span className={patientDetailTab === 'summary' ? 'text-[14px]' : 'mt-1 block text-[10px] line-clamp-3'}>
+                      {selectedPatient.riskScore.summary || selectedPatient.riskScore.factors[0].factor}
+                    </span>
+                  )}
                 </button>
                 {patientDetailTab === 'summary' && <VitalsSparklineGrid className="mb-3" vitals={activeAppointment?.vitals || selectedPatient.appointmentVitals || null} />}
-                <Card className="rounded-lg border-saivie-border bg-saivie-ivory shadow-none">
+                {patientDetailTab !== 'summary' && <Card className="rounded-lg border-saivie-border bg-saivie-ivory shadow-none">
                   <CardHeader className="px-3 py-3"><CardTitle className="text-xs text-saivie-teal">Key Clinical Context</CardTitle></CardHeader>
                   <CardContent className="space-y-1 px-2 pb-3">
                     <button type="button" className="flex w-full items-center gap-2 rounded-md p-2 text-left text-[11px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={() => setPatientDetailTab('record')}><History className="h-4 w-4" /><span>Previous visits<span className="mt-0.5 block text-[10px] text-saivie-plum">{previousVisit?.date ? String(previousVisit.date).slice(0, 10) : 'None recorded'}</span></span><ChevronRight className="ml-auto h-3 w-3" /></button>
                     <button type="button" className="flex w-full items-center gap-2 rounded-md p-2 text-left text-[11px] text-saivie-teal hover:bg-saivie-surface-muted" onClick={() => setPatientDetailTab('medicine')}><Pill className="h-4 w-4" /><span>Current medications<span className="mt-0.5 block text-[10px] text-saivie-plum">{medications.filter((med: any) => String(med.status).toLowerCase() === 'active').length} active</span></span><ChevronRight className="ml-auto h-3 w-3" /></button>
                     <div className="border-t border-saivie-border px-1 pt-2"><IntakeSummaryActions patient={surveyPatient} appointmentId={consultationAppointmentId} weightLogs={weightLogs} bpLogs={bpLogsData} checkInVitals={activeAppointment?.vitals} hpvClinicStatus={selectedHpvClinicStatus} /></div>
                   </CardContent>
-                </Card>
+                </Card>}
               </aside>
             )}
             {patientDetailTab === 'consultation' && (

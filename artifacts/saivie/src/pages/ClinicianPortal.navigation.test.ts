@@ -108,6 +108,14 @@ test("vitals trend graphs are limited to Summary, not consultation steps", () =>
   assert.match(source, /patientDetailTab === 'summary' && <PatientSummaryDashboard/);
 });
 
+test("Summary patient rail follows the pre-visit context layout", () => {
+  assert.match(source, /patientDetailTab === 'summary' \? 'w-\[340px\] px-6 py-7'/);
+  for (const label of ["CYCLE LENGTH", "POG · LMP ESTIMATE", "BLOOD GROUP", "ALLERGIES", "MARRIED SINCE", "CONTRACEPTION"]) {
+    assert.ok(source.includes(`label: '${label}'`), label);
+  }
+  assert.match(source, /patientDetailTab !== 'summary' && <Card/);
+});
+
 test("Copilot keeps clinical actions clinician-controlled without the removed evidence panel", () => {
   assert.match(source, /consultationCopilotRoles\[consultationStep\]\.title/);
   assert.match(source, /data-testid="consultation-copilot-suggestions"/);
