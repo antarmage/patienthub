@@ -5,6 +5,7 @@ import ts from "typescript";
 
 const source = readFileSync(new URL("./ClinicianPortal.tsx", import.meta.url), "utf8");
 const diagnosisEditorSource = readFileSync(new URL("../components/IcdDiagnoses.tsx", import.meta.url), "utf8");
+const planOrderDialogsSource = readFileSync(new URL("../components/ConsultationPlanOrderDialogs.tsx", import.meta.url), "utf8");
 const navigationStyles = readFileSync(new URL("../components/portal-navigation.css", import.meta.url), "utf8");
 const file = ts.createSourceFile("ClinicianPortal.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const nodes: ts.Node[] = [];
@@ -40,7 +41,7 @@ test("consultation add menu retains test and medication actions", () => {
       ts.isStringLiteral(attribute.initializer) && attribute.initializer.text === value));
   assert.match(source, />Order test<\/button>/);
   assert.match(source, />Prescribe<\/button>/);
-  assert.match(source, /onClick=\{openMedicine\}/);
+  assert.match(source, /openMedicine\(\);/);
   assert.equal(findByAttribute("id", "patient-medications").length, 1);
   assert.equal(findByAttribute("id", "patient-investigations").length, 1);
   assert.equal(findByAttribute("data-testid", "patient-medicine-tab").length, 1);
@@ -178,8 +179,16 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
   assert.match(source, /data-testid="consultation-plan-test-suggestion"/);
   assert.match(source, /data-testid="consultation-plan-follow-up-suggestion"/);
   assert.match(source, /toggleInvestigation\(test\)/);
+  assert.match(source, /const openPlanTests = \(\) => \{\s*if \(showPregnancyContext\) setConsultationTestDialogOpen\(true\)/);
+  assert.match(source, /const openPlanMedicine = \(\) => \{\s*if \(showPregnancyContext\) setConsultationMedicineDialogOpen\(true\)/);
+  assert.match(source, /onClick=\{openPlanTests\}/);
+  assert.match(source, /onClick=\{openPlanMedicine\}/);
+  assert.match(source, /prescriptions:\s*\{\s*medicines: consultationVisitMedicines\s*\}/);
+  assert.match(planOrderDialogsSource, /Add investigations/);
+  assert.match(planOrderDialogsSource, /Add medicine/);
+  assert.match(planOrderDialogsSource, /Add to prescription/);
+  assert.match(planOrderDialogsSource, /Allergy:/);
   assert.match(source, /aria-label="Medicines"[^>]*data-testid="consultation-plan-medicines"/);
-  assert.match(source, /onClick=\{openMedicine\}/);
   assert.match(source, /aria-label="Follow-up and advice"[^>]*data-testid="consultation-plan-follow-up"/);
   assert.doesNotMatch(source, /Clinical impression &amp; evidence review|consultation-assessment-details/);
   assert.match(source, /data-testid="input-consultation-plan"/);

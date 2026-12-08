@@ -6,6 +6,7 @@ import { useLocation, useSearch } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PrescriptionPreview } from "@/components/PrescriptionPreview";
 import { PrescriptionEntryDialog } from "@/components/PrescriptionEntryDialog";
+import { ConsultationMedicineDialog, ConsultationTestDialog } from "@/components/ConsultationPlanOrderDialogs";
 import { ReceptionPatientEdit } from "@/components/ReceptionPatientEdit";
 import { ReceptionVitalsDialog } from "@/components/ReceptionVitalsDialog";
 import { patientAge, indiaToday } from "@/lib/pregnancyOverview";
@@ -1252,6 +1253,10 @@ export default function ClinicianPortal() {
   const [prescriptionEntryOpen, setPrescriptionEntryOpen] = useState(false);
   const savedEncounterId = React.useRef<number | null>(null);
   const [consultationTests, setConsultationTests] = useState<string[] | null>(null);
+  const [consultationTestPriority, setConsultationTestPriority] = useState<"Routine" | "Urgent" | null>(null);
+  const [consultationMedicines, setConsultationMedicines] = useState<ReturnType<typeof visitMedicines> | null>(null);
+  const [consultationTestDialogOpen, setConsultationTestDialogOpen] = useState(false);
+  const [consultationMedicineDialogOpen, setConsultationMedicineDialogOpen] = useState(false);
   const [newMed, setNewMed] = useState({ name: '', dose: '', frequency: '', duration: '', instructions: '', route: '', startDate: '', status: 'Active', notes: '' });
 
   const addMedMutation = useMutation({
@@ -1531,7 +1536,12 @@ export default function ClinicianPortal() {
     });
   };
   const orderedConsultationTests = consultationTests ?? visitTests(assessmentVisit);
-  const consultationVisitMedicines = visitMedicines(assessmentVisit);
+  const consultationVisitMedicines = consultationMedicines ?? visitMedicines(assessmentVisit);
+  const savedTestPriority = Array.isArray(assessmentVisit?.labsOrdered)
+    ? assessmentVisit.labsOrdered.find((test: unknown) => test && typeof test === "object" &&
+      ((test as { priority?: string }).priority === "Urgent" || (test as { priority?: string }).priority === "Routine"))?.priority
+    : null;
+  const activeTestPriority = consultationTestPriority || savedTestPriority || "Routine";
   const stoppedFolicAcidMedication = medicationsQuery.isSuccess
     ? pastMedicationRecords.find((medication: { name?: string; status?: string }) =>
       /folic acid|folate/i.test(medication.name || "") &&
@@ -1597,6 +1607,10 @@ export default function ClinicianPortal() {
     setSavedConsultationSnapshot(null);
     setSoapSavedMsg(null);
     setConsultationTests(null);
+    setConsultationTestPriority(null);
+    setConsultationMedicines(null);
+    setConsultationTestDialogOpen(false);
+    setConsultationMedicineDialogOpen(false);
     setExaminationFocusRequest(null);
     setAcceptedExaminationPrompts(new Set());
     savedEncounterId.current = null;
@@ -2046,7 +2060,7 @@ export default function ClinicianPortal() {
       setSoapSavedMsg("Cannot confirm consultation until saved diagnoses are loaded. Retry diagnosis history.");
       return false;
     }
-    const snapshot = [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft, JSON.stringify(orderedConsultationTests), JSON.stringify(assessmentDraft), JSON.stringify(historyDraft)];
+    const snapshot = [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft, JSON.stringify(orderedConsultationTests), activeTestPriority, JSON.stringify(consultationVisitMedicines), JSON.stringify(assessmentDraft), JSON.stringify(historyDraft)];
     const examination = {
       ...(obstetricEdits?.key === consultationSurveyKey || hasObstetricRecord
         ? obstetricVisitExamination(assessmentVisit?.examination, soapObjectiveDraft, obstetricDraft)
@@ -2071,7 +2085,14 @@ export default function ClinicianPortal() {
               assessment: consultationAssessmentText, assessmentDetails: assessmentDraft,
             } : {}),
             ...(soapPlanDraft || savedConsultationSnapshot?.[3] ? { planNotes: soapPlanDraft } : {}),
-            ...(consultationTests !== null ? { labsOrdered: consultationTests } : {}),
+            ...(consultationTests !== null ? { labsOrdered: orderedConsultationTests.map((name) => ({ name, priority: activeTestPriority })) } : {}),
+            ...(consultationMedicines !== null ? {
+              prescriptions: {
+                ...(assessmentVisit?.prescriptions && typeof assessmentVisit.prescriptions === "object" && !Array.isArray(assessmentVisit.prescriptions)
+                  ? assessmentVisit.prescriptions : {}),
+                medicines: consultationVisitMedicines,
+              },
+            } : {}),
           }),
         });
       } else {
@@ -2089,7 +2110,8 @@ export default function ClinicianPortal() {
             assessment: consultationAssessmentText,
             assessmentDetails: assessmentDraft,
             planNotes: soapPlanDraft,
-            labsOrdered: orderedConsultationTests,
+            labsOrdered: orderedConsultationTests.map((name) => ({ name, priority: activeTestPriority })),
+            ...(consultationMedicines !== null ? { prescriptions: { medicines: consultationVisitMedicines } } : {}),
           }),
         });
       }
@@ -2124,11 +2146,11 @@ export default function ClinicianPortal() {
     }
   };
 
-  const consultationHasContent = historyDirty || selectedDirections.length > 0 || diagnosesDirty || obstetricDirty || objectiveEdits?.key === consultationSurveyKey || consultationTests !== null || [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft].some((value) => value.trim());
+  const consultationHasContent = historyDirty || selectedDirections.length > 0 || diagnosesDirty || obstetricDirty || objectiveEdits?.key === consultationSurveyKey || consultationTests !== null || consultationMedicines !== null || [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft].some((value) => value.trim());
   const consultationCanSave = consultationHasContent || Boolean(savedConsultationSnapshot?.some((value) => value.trim()));
-  const consultationNoteSaved = !historyDirty && !diagnosesDirty && !obstetricDirty && (JSON.stringify(savedConsultationSnapshot) === JSON.stringify([soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft, JSON.stringify(orderedConsultationTests), JSON.stringify(assessmentDraft), JSON.stringify(historyDraft)]) ||
+  const consultationNoteSaved = !historyDirty && !diagnosesDirty && !obstetricDirty && (JSON.stringify(savedConsultationSnapshot) === JSON.stringify([soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft, JSON.stringify(orderedConsultationTests), activeTestPriority, JSON.stringify(consultationVisitMedicines), JSON.stringify(assessmentDraft), JSON.stringify(historyDraft)]) ||
     (!savedConsultationSnapshot && Boolean(assessmentVisit) &&
-      objectiveEdits?.key !== consultationSurveyKey && consultationTests === null && ![soapSubjectiveDraft, soapAssessmentDraft, soapPlanDraft].some((value) => value.trim())));
+      objectiveEdits?.key !== consultationSurveyKey && consultationTests === null && consultationMedicines === null && ![soapSubjectiveDraft, soapAssessmentDraft, soapPlanDraft].some((value) => value.trim())));
   const saveAndContinueConsultation = async () => {
     if (await saveConsultationNote()) {
       if (activeConsultationScreenIndex < consultationScreens.length - 1) setConsultationStep(consultationScreens[activeConsultationScreenIndex + 1].id);
@@ -2147,6 +2169,14 @@ export default function ClinicianPortal() {
     await handleCompleteConsultation(selectedPatient);
   };
   const openMedicine = () => { setPatientDetailTab('medicine'); setMedicineFilter("active"); setShowAddMedRow(true); };
+  const openPlanTests = () => {
+    if (showPregnancyContext) setConsultationTestDialogOpen(true);
+    else setPatientDetailTab('investigations');
+  };
+  const openPlanMedicine = () => {
+    if (showPregnancyContext) setConsultationMedicineDialogOpen(true);
+    else openMedicine();
+  };
   const displayedMedications = showPregnancyContext
     ? medicineFilter === "active" ? activeMedicationRecords : pastMedicationRecords
     : medications;
@@ -5392,7 +5422,7 @@ export default function ClinicianPortal() {
                               <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
                                 <div className="flex items-center justify-between gap-2">
                                   <h3 className="text-sm font-semibold text-saivie-plum">Tests</h3>
-                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={() => setPatientDetailTab('investigations')}>+ Add</Button>
+                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openPlanTests}>+ Add</Button>
                                 </div>
                                 {orderedConsultationTests.length > 0 && <ul className="space-y-1.5">{orderedConsultationTests.map((test) =>
                                   <li key={test}><button type="button" aria-label={`Remove ${test} from plan`} onClick={() => toggleInvestigation(test)}
@@ -5414,13 +5444,17 @@ export default function ClinicianPortal() {
                               <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Medicines" data-testid="consultation-plan-medicines">
                                 <div className="flex items-center justify-between gap-2">
                                   <h3 className="text-sm font-semibold text-saivie-plum">Medicines</h3>
-                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openMedicine}>+ Add</Button>
+                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openPlanMedicine}>+ Add</Button>
                                 </div>
                                 <p className="text-[10px] text-[#974946]">Allergy record: {displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
                                 {consultationVisitMedicines.length ? <ul className="space-y-1.5">{consultationVisitMedicines.map((medicine, index) =>
-                                  <li key={`${medicine.name}-${index}`} className="rounded-xl border border-saivie-border bg-[#FFFBF7] px-3 py-2 text-xs text-saivie-plum">
-                                    <span className="font-semibold">{medicine.name}</span>
-                                    {([medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).length > 0) && <span className="mt-0.5 block">{[medicine.dose, medicine.frequency, medicine.duration].filter(Boolean).join(' · ')}</span>}
+                                  <li key={`${medicine.name}-${index}`} className="flex items-start justify-between gap-2 rounded-xl border border-saivie-border bg-[#FFFBF7] px-3 py-2 text-xs text-saivie-plum">
+                                    <span className="min-w-0"><span className="font-semibold">{medicine.name}</span>
+                                      {([medicine.dose, medicine.frequency, medicine.duration, medicine.instructions].filter(Boolean).length > 0) && <span className="mt-0.5 block">{[medicine.dose, medicine.frequency, medicine.duration, medicine.instructions].filter(Boolean).join(' · ')}</span>}
+                                    </span>
+                                    <button type="button" aria-label={`Remove ${medicine.name} from prescription`}
+                                      onClick={() => setConsultationMedicines(consultationVisitMedicines.filter((_, itemIndex) => itemIndex !== index))}
+                                      className="shrink-0 text-[10px] underline">Remove</button>
                                   </li>)}</ul> : <p className="text-xs text-saivie-plum">No medicines recorded for this visit.</p>}
                                 {medicationsQuery.isLoading && <p role="status" className="text-[10px] text-saivie-plum">Loading current medication list…</p>}
                                 {medicationsQuery.isError && <p role="alert" className="text-[10px] text-rose-700">Could not load current medications. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
@@ -5445,6 +5479,25 @@ export default function ClinicianPortal() {
                             </section>
                           </div>
                           <p className="text-[10px] text-saivie-plum">{consultationPlanItemCount} items in this visit plan · changes are saved with the consultation note.</p>
+                          <ConsultationTestDialog
+                            open={consultationTestDialogOpen}
+                            tests={orderedConsultationTests}
+                            availableTests={planAvailableTestOptions}
+                            allergies={displayHistoryValue(recordHistory.allergies)}
+                            priority={activeTestPriority}
+                            onClose={() => setConsultationTestDialogOpen(false)}
+                            onAdd={(tests, priority) => {
+                              setConsultationTests(tests);
+                              setConsultationTestPriority(priority);
+                            }}
+                          />
+                          <ConsultationMedicineDialog
+                            open={consultationMedicineDialogOpen}
+                            allergies={displayHistoryValue(recordHistory.allergies)}
+                            medicineOptions={medicineCatalog.map((item: any) => typeof item === "string" ? item : item.name || item.genericName).filter(Boolean)}
+                            onClose={() => setConsultationMedicineDialogOpen(false)}
+                            onAdd={(medicine) => setConsultationMedicines([...consultationVisitMedicines, medicine])}
+                          />
                         </div>
                       </div>
 
