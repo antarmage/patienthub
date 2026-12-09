@@ -12,6 +12,7 @@ const pcosExaminationSource = readFileSync(new URL("../components/PcosExaminatio
 const pcosExaminationModelSource = readFileSync(new URL("../lib/pcosExamination.ts", import.meta.url), "utf8");
 const perimenopauseExaminationSource = readFileSync(new URL("../components/PerimenopauseExamination.tsx", import.meta.url), "utf8");
 const perimenopauseExaminationModelSource = readFileSync(new URL("../lib/perimenopauseExamination.ts", import.meta.url), "utf8");
+const consultationDurationSource = readFileSync(new URL("../lib/consultationDuration.ts", import.meta.url), "utf8");
 const navigationStyles = readFileSync(new URL("../components/portal-navigation.css", import.meta.url), "utf8");
 const file = ts.createSourceFile("ClinicianPortal.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const nodes: ts.Node[] = [];
@@ -97,6 +98,19 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
+});
+
+test("consultation header title uses the same sans-serif style as its navigation controls", () => {
+  assert.match(source, /<h2 className="font-sans text-lg font-semibold text-saivie-plum">Consultation<\/h2>/);
+});
+
+test("consultation header measures active visits from seenAt and completed visits through completedAt", () => {
+  assert.match(source, /formatConsultationDuration\(activeAppointment\?\.seenAt, consultationTimerEnd\)/);
+  assert.match(source, /activeAppointment\?\.completedAt\s*\|\|\s*\(isConsultationInProgress/);
+  assert.match(source, /setInterval\(\(\) => setConsultationClockNow\(Date\.now\(\)\), 15_000\)/);
+  assert.match(source, /isConsultationCompleted &&/);
+  assert.match(source, /Consultation · \$\{consultationDuration\}/);
+  assert.match(consultationDurationSource, /end < start/);
 });
 
 test("postpartum consultation uses its dedicated examination layout and saves structured findings", () => {

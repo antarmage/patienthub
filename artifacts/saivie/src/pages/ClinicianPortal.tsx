@@ -52,6 +52,7 @@ import { receptionRequest } from "@/lib/authenticatedFetch";
 import { ConceptionHistory } from "@/components/ConceptionHistory";
 import { conceptionHistory } from "@/lib/conceptionHistory";
 import { assembleEvidence, assessmentText, evidenceKey, readAssessment } from "@/lib/consultationAssessment";
+import { formatConsultationDuration } from "@/lib/consultationDuration";
 import { PatientReportsList, ReportViewButton, reportFileLink, reportKind } from "@/components/PatientReports";
 import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
 import { fetchDirectoryAppointments, directoryPatientIds, type DirectoryAppointment } from "@/lib/patientDirectory";
@@ -510,6 +511,7 @@ export default function ClinicianPortal() {
   const [patientDetailTab, setPatientDetailTab] = useState<PatientDetailTab>(initialLocation.tab);
   const isPatientOverview = patientDetailTab !== 'postop' && patientDetailTab !== 'genome';
   const [consultationStep, setConsultationStep] = useState<ConsultationStep>(initialLocation.step);
+  const [consultationClockNow, setConsultationClockNow] = useState(() => Date.now());
   useEffect(() => {
     if (patientDetailTab === 'menopause' && !menopauseTabAllowed(careMode)) {
       setPatientDetailTab('summary');
@@ -1407,6 +1409,21 @@ export default function ClinicianPortal() {
     const todayStr = indiaToday();
     return [...appointments, ...(appointmentHistoryQuery.data || [])].find((a) => a.patientId === selectedPatient.id && a.date === todayStr && a.status !== 'cancelled' && a.status !== 'Cancelled') || null;
   }, [selectedPatient, appointments, appointmentHistoryQuery.data]);
+
+  const activeAppointmentStatus = String(activeAppointment?.status || '').toLowerCase();
+  const isConsultationInProgress = ['in-consultation', 'with-doctor'].includes(activeAppointmentStatus) && !activeAppointment?.completedAt;
+  const isConsultationCompleted = activeAppointmentStatus === 'completed' || Boolean(activeAppointment?.completedAt);
+  const consultationTimerEnd = activeAppointment?.completedAt
+    || (isConsultationInProgress ? new Date(consultationClockNow).toISOString() : null);
+  const consultationDuration = formatConsultationDuration(activeAppointment?.seenAt, consultationTimerEnd);
+
+  useEffect(() => {
+    if (patientDetailTab !== 'consultation' || !isConsultationInProgress || !activeAppointment?.seenAt) return;
+
+    setConsultationClockNow(Date.now());
+    const timerId = window.setInterval(() => setConsultationClockNow(Date.now()), 15_000);
+    return () => window.clearInterval(timerId);
+  }, [patientDetailTab, isConsultationInProgress, activeAppointment?.id, activeAppointment?.seenAt]);
 
   useEffect(() => {
     if (!showPregnancyContext) return;
@@ -5179,8 +5196,10 @@ export default function ClinicianPortal() {
                        </div>
                     </div>
                     {patientDetailTab === 'consultation' && <div className="hidden items-center gap-3 md:flex">
-                      <h2 className="text-lg font-semibold text-saivie-plum">Consultation</h2>
-                      {['checked-in', 'in-consultation'].includes(String(activeAppointment?.status || '').toLowerCase()) && <span className="rounded-full bg-saivie-sage px-2.5 py-1 text-xs font-semibold text-saivie-teal">In room{formatWaitTime(activeAppointment?.checkedInAt) ? ` · ${formatWaitTime(activeAppointment?.checkedInAt)}` : ''}</span>}
+                      <h2 className="font-sans text-lg font-semibold text-saivie-plum">Consultation</h2>
+                      {activeAppointmentStatus === 'checked-in' && <span className="rounded-full bg-saivie-sage px-2.5 py-1 text-xs font-semibold text-saivie-teal">In room{formatWaitTime(activeAppointment?.checkedInAt) ? ` · ${formatWaitTime(activeAppointment?.checkedInAt)}` : ''}</span>}
+                      {isConsultationInProgress && <span className="rounded-full bg-saivie-sage px-2.5 py-1 text-xs font-semibold text-saivie-teal">In room{consultationDuration ? ` · ${consultationDuration}` : ''}</span>}
+                      {isConsultationCompleted && <span className="rounded-full bg-saivie-sage px-2.5 py-1 text-xs font-semibold text-saivie-teal">{consultationDuration ? `Consultation · ${consultationDuration}` : 'Completed'}</span>}
                       <span className={`text-xs font-medium ${consultationNoteSaved ? 'text-[#0E6B47]' : 'text-[#6E655F]'}`}>{consultationNoteSaved ? '✓ Saved' : consultationCanSave ? 'Unsaved changes' : 'Draft'}</span>
                     </div>}
                  </div>
