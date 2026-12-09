@@ -5154,9 +5154,9 @@ export default function ClinicianPortal() {
               </aside>
             )}
             {/* 1. STICKY PATIENT CONTEXT HEADER */}
-            <header className="bg-saivie-ivory border-b border-saivie-border shrink-0 z-10 shadow-sm relative w-full">
+            <header className={`bg-saivie-ivory border-b border-saivie-border shrink-0 z-10 shadow-sm relative w-full ${patientDetailTab === 'consultation' ? 'md:grid md:grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
               <div className={`flex flex-wrap items-center justify-between gap-2 px-4 ${patientDetailTab === 'consultation' ? 'py-2' : 'py-3'}`}>
-                 <div className="flex items-center gap-4">
+                 <div className="flex min-w-0 flex-wrap items-center gap-4">
                       <Button variant="ghost" size="icon" className={`h-8 w-8 ${patientDetailTab === 'consultation' ? 'md:hidden' : ''}`} onClick={() => setActiveView('patient_list')} aria-label="Back to patients">
                         <ChevronRight className="w-4 h-4 text-saivie-plum rotate-180" />
                       </Button>
@@ -5195,7 +5195,7 @@ export default function ClinicianPortal() {
                           </div>
                        </div>
                     </div>
-                    {patientDetailTab === 'consultation' && <div className="hidden items-center gap-3 md:flex">
+                    {patientDetailTab === 'consultation' && <div className="hidden min-w-0 flex-wrap items-center gap-3 md:flex">
                       <h2 className="font-sans text-lg font-semibold text-saivie-plum">Consultation</h2>
                       {activeAppointmentStatus === 'checked-in' && <span className="rounded-full bg-saivie-sage px-2.5 py-1 text-xs font-semibold text-saivie-teal">In room{formatWaitTime(activeAppointment?.checkedInAt) ? ` · ${formatWaitTime(activeAppointment?.checkedInAt)}` : ''}</span>}
                       {isConsultationInProgress && <span className="rounded-full bg-saivie-sage px-2.5 py-1 text-xs font-semibold text-saivie-teal">In room{consultationDuration ? ` · ${consultationDuration}` : ''}</span>}
@@ -5313,7 +5313,7 @@ export default function ClinicianPortal() {
                 <span className="text-saivie-plum">{selectedPatient.history?.allergies?.length ? selectedPatient.history.allergies.join(', ') : 'No known drug allergies recorded'}</span>
                 <button type="button" onClick={() => setPatientDetailTab('record')} className="ml-auto text-saivie-teal font-semibold hover:text-saivie-teal">View history</button>
               </div>
-              <nav className={`flex items-center ${patientDetailTab === 'consultation' ? 'flex-wrap gap-2 md:absolute md:right-4 md:top-2 md:z-30 md:border-0 md:px-0 md:py-0' : 'min-w-0 gap-4 overflow-x-auto border-t border-saivie-border px-4'}`} aria-label="Patient workspace navigation">
+              <nav className={`flex items-center ${patientDetailTab === 'consultation' ? 'relative flex-wrap gap-2 px-4 pb-2 md:col-start-2 md:row-start-1 md:py-2 md:pl-0' : 'min-w-0 gap-4 overflow-x-auto border-t border-saivie-border px-4'}`} aria-label="Patient workspace navigation">
                 {patientDetailTab === 'consultation' ? consultationReviewOpen
                   ? <button type="button" className="min-h-10 whitespace-nowrap px-3 text-sm font-semibold text-saivie-teal" onClick={() => setPatientDetailTab('summary')}>Patient summary</button>
                   : <details className="group relative" data-testid="patient-file-menu">
@@ -5338,11 +5338,11 @@ export default function ClinicianPortal() {
                       className={`whitespace-nowrap border-b-2 py-3 text-[11px] font-medium transition-colors ${patientDetailTab === tab.id ? 'border-[#6E415F] text-[#6E415F]' : 'border-transparent text-saivie-plum hover:border-[#F2E5EB] hover:text-[#6E415F]'}`}
                       data-testid={`patient-overview-tab-${tab.id}`}>{tab.label}</button>)}
                   </div>}
-                {patientDetailTab === 'consultation' && !consultationReviewOpen && activeConsultationScreenIndex < 2 && <details className="group relative" data-testid="consultation-context-menu">
+                {patientDetailTab === 'consultation' && !consultationReviewOpen && activeConsultationScreenIndex < 2 && <details className="group" data-testid="consultation-context-menu">
                   <summary className={`flex min-h-10 cursor-pointer list-none items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 text-sm font-semibold [&::-webkit-details-marker]:hidden ${flaggedLabResults.length ? 'border-[#EBC4BC] bg-[#F8E6E1] text-[#974946]' : 'border-saivie-border bg-saivie-ivory text-saivie-plum'}`}>
                     <Flag className="h-3.5 w-3.5" />Context · {labResultsQuery.isLoading ? 'Loading' : labResultsQuery.isError ? 'Unavailable' : `${flaggedLabResults.length} flagged`} <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
                   </summary>
-                  <div className="absolute left-0 top-full z-50 mt-2 max-h-[min(70vh,28rem)] w-[min(25rem,calc(100vw-2rem))] overflow-y-auto rounded-[22px] border border-saivie-border bg-saivie-ivory p-[18px] text-saivie-plum shadow-[0_12px_32px_rgba(60,40,30,0.2)] sm:left-auto sm:right-0">
+                  <div className="absolute right-0 top-full z-50 mt-2 max-h-[min(70vh,28rem)] w-[min(25rem,calc(100vw-2rem))] overflow-y-auto rounded-[22px] border border-saivie-border bg-saivie-ivory p-[18px] text-saivie-plum shadow-[0_12px_32px_rgba(60,40,30,0.2)]">
                     <section>
                       <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6E655F]">Last results{labResults[0]?.date ? ` · ${String(labResults[0].date).slice(0, 10)}` : ''}</h3>
                       {labResultsQuery.isLoading ? <p role="status" className="mt-2 text-xs">Loading results…</p>
@@ -5479,10 +5479,6 @@ export default function ClinicianPortal() {
                       <div className="min-h-[280px] px-4 py-[10px] sm:px-6">
                         {activeConsultationScreenIndex === 0 && (
                           <div className="space-y-[10px]" data-testid="consultation-reason-screen">
-                            <div className="flex items-center justify-between gap-3">
-                              <h2 className="text-[22px] font-medium tracking-[-0.01em] text-saivie-plum">Why is she here?</h2>
-                              <p className="text-[13px] text-[#6E655F]">Prefilled from booking. Confirm or change.</p>
-                            </div>
                             <section className="rounded-[24px] bg-[#252822] px-5 py-3.5 text-white" data-testid="consultation-reason-entry">
                               <div className="flex items-center justify-between gap-3">
                                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F0D9E5]">

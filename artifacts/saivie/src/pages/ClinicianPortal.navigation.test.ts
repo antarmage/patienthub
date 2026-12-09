@@ -117,6 +117,15 @@ test("consultation header title uses the same sans-serif style as its navigation
   assert.match(source, /<h2 className="font-sans text-lg font-semibold text-saivie-plum">Consultation<\/h2>/);
 });
 
+test("consultation navigation participates in the header layout and the reason heading is not duplicated", () => {
+  const header = source.slice(source.indexOf("{/* 1. STICKY PATIENT CONTEXT HEADER */}"), source.indexOf('aria-label="Why she is here"'));
+  assert.match(header, /md:grid-cols-\[minmax\(0,1fr\)_auto\]/);
+  assert.match(header, /md:col-start-2 md:row-start-1/);
+  assert.doesNotMatch(header, /md:absolute/);
+  assert.doesNotMatch(source, />Why is she here\?<\/h2>/);
+  assert.match(source, /data-testid="consultation-reason-entry"/);
+});
+
 test("consultation header measures active visits from seenAt and completed visits through completedAt", () => {
   assert.match(source, /formatConsultationDuration\(activeAppointment\?\.seenAt, consultationTimerEnd\)/);
   assert.match(source, /activeAppointment\?\.completedAt\s*\|\|\s*\(isConsultationInProgress/);
@@ -223,7 +232,6 @@ test("iPad consultation palette is scoped to the consultation workspace", () => 
 test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
   assert.match(source, /rounded-\[24px\] bg-\[#252822\].*data-testid="consultation-reason-entry"/);
   assert.match(source, /className="text-xs font-semibold uppercase tracking-\[0\.16em\] text-\[#F0D9E5\]">\s*Chief complaint ·/);
-  assert.match(source, /text-\[22px\] font-medium tracking-\[-0\.01em\]/);
   for (const selector of [
     'data-testid="consultation-reason-screen"',
     'data-testid="consultation-reason-entry"',
@@ -232,8 +240,6 @@ test("Reason screen presents the complaint, duration, red flags, symptoms and re
     'data-testid="consultation-history-summary"',
   ]) assert.ok(source.includes(selector), selector);
   for (const label of [
-    'Why is she here?',
-    'Prefilled from booking. Confirm or change.',
     'Looks right',
     'How long?',
     'None of these',
