@@ -1508,6 +1508,10 @@ export default function ClinicianPortal() {
   const patientLifestyleHistory = patientIntakeHistory.lifestyle || {};
   const patientGynecologyHistory = patientIntakeHistory.gyn || {};
   const perimenopausePapHistory = displayHistoryValue(patientGynecologyHistory.lastPap);
+  const railLmpDate = selectedPatient?.lmp ? new Date(`${String(selectedPatient.lmp).slice(0, 10)}T12:00:00`) : null;
+  const railLastPeriod = railLmpDate && Number.isFinite(railLmpDate.getTime())
+    ? railLmpDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+    : '—';
   const perimenopauseExaminationContext: PerimenopauseExaminationContext = {
     ...pcosExaminationContext,
     lastPap: perimenopausePapHistory === 'Not recorded' ? '' : perimenopausePapHistory,
@@ -5104,53 +5108,55 @@ export default function ClinicianPortal() {
               </aside>
             )}
             {patientDetailTab === 'consultation' && (
-              <aside className="absolute inset-y-0 left-0 z-20 hidden w-[240px] flex-col overflow-y-auto bg-[#4A2A40] px-[18px] py-5 text-white md:flex" data-testid="consultation-patient-rail" aria-label="Patient context">
-                <div className="flex items-start gap-2.5">
-                  <Avatar className="h-10 w-10 shrink-0 border border-white/30 bg-white/15 text-white">
-                    <AvatarFallback className="bg-white/15 text-[11px] font-bold text-white">{getInitials(selectedPatient.name)}</AvatarFallback>
+              <aside className="absolute inset-y-0 left-0 z-20 hidden w-[240px] flex-col gap-4 overflow-y-auto bg-[#4A2A40] px-[18px] py-[22px] text-white md:flex" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }} data-testid="consultation-patient-rail" aria-label="Patient context">
+                <div className="flex items-center gap-3">
+                  <Avatar className="h-[52px] w-[52px] shrink-0 rounded-2xl bg-[#F4E8EE] text-[#6A3B5C]">
+                    <AvatarFallback className="rounded-2xl bg-[#F4E8EE] text-[19px] font-semibold text-[#6A3B5C]">{getInitials(selectedPatient.name)}</AvatarFallback>
                   </Avatar>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold">{selectedPatient.name}</p>
-                    <p className="mt-0.5 text-[11px] text-white/70">{displayedPatientAge !== null ? `${displayedPatientAge}y` : 'Age not recorded'} · {showPregnancyContext ? 'Pregnant' : selectedPatient.patientType || 'Patient'}</p>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start gap-1">
+                      <p className="min-w-0 break-words text-[20px] font-medium leading-[1.2]">{selectedPatient.name}</p>
+                      <Button type="button" variant="ghost" size="icon" className="ml-auto h-6 w-6 shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={() => setActiveView('patient_list')} aria-label="Back to patients" title="Back to patients" data-testid="consultation-back-to-patients">
+                        <ChevronRight className="h-4 w-4 rotate-180" />
+                      </Button>
+                    </div>
+                    <p className="text-[15px] leading-[1.4] text-[#E9D3DF]">{displayedPatientAge !== null ? `${displayedPatientAge}y` : 'Age not recorded'} · {showPregnancyContext ? 'Pregnant' : selectedPatient.patientType || 'Patient'}</p>
                   </div>
-                  <Button type="button" variant="ghost" size="icon" className="ml-auto h-8 w-8 shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={() => setActiveView('patient_list')} aria-label="Back to patients" title="Back to patients" data-testid="consultation-back-to-patients">
-                    <ChevronRight className="h-4 w-4 rotate-180" />
-                  </Button>
                 </div>
-                <div className="mt-4 border-y border-white/20 py-4">
-                  <dl className="grid grid-cols-2 gap-x-3 gap-y-4">
+                <div className="border-y border-white/[0.22] py-4">
+                  <dl className="grid grid-cols-2 gap-x-2 gap-y-[14px]">
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">{pregnancyContext ? 'POG' : 'LMP'}</dt>
-                      <dd className="mt-1 text-[13px] font-medium">{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d` : selectedPatient.lmp ? String(selectedPatient.lmp).slice(0, 10) : '—'}</dd>
+                      <dt className="text-[11px] uppercase leading-[1.4] tracking-[0.14em] text-[#E9D3DF]">{pregnancyContext ? 'POG' : isPerimenopauseConsultation ? 'Last period' : 'LMP'}</dt>
+                      <dd className="break-words text-[20px] font-semibold leading-[1.4]">{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d` : isPerimenopauseConsultation ? railLastPeriod : selectedPatient.lmp ? String(selectedPatient.lmp).slice(0, 10) : '—'}</dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">{pregnancyContext ? 'EDD' : 'Cycle'}</dt>
-                      <dd className="mt-1 truncate text-[13px] font-medium">{pregnancyContext?.dueDateShort || (selectedPatient.cycleLength ? `${selectedPatient.cycleLength} days` : '—')}</dd>
+                      <dt className="text-[11px] uppercase leading-[1.4] tracking-[0.14em] text-[#E9D3DF]">{pregnancyContext ? 'EDD' : 'Cycle'}</dt>
+                      <dd className="break-words text-[20px] font-semibold leading-[1.4]">{pregnancyContext?.dueDateShort || (isPerimenopauseConsultation ? (pcosTypicalCycleLength ? `${pcosTypicalCycleLength} d` : '—') : selectedPatient.cycleLength ? `${selectedPatient.cycleLength} days` : '—')}</dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">G / P</dt>
-                      <dd className="mt-1 text-[13px] font-medium">{[recordedGravida, recordedParity].filter(Boolean).join(' / ') || '—'}</dd>
+                      <dt className="text-[11px] uppercase leading-[1.4] tracking-[0.14em] text-[#E9D3DF]">{isPerimenopauseConsultation ? 'BMI' : 'G / P'}</dt>
+                      <dd className="break-words text-[20px] font-semibold leading-[1.4]">{isPerimenopauseConsultation ? pcosBmi || '—' : [recordedGravida, recordedParity].filter(Boolean).join(' / ') || '—'}</dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-white/60">Blood</dt>
-                      <dd className="mt-1 text-[13px] font-medium">{displayHistoryValue(recordHistory.obstetric?.bloodGroup || recordHistory.medical?.bloodGroup) || '—'}</dd>
+                      <dt className="text-[11px] uppercase leading-[1.4] tracking-[0.14em] text-[#E9D3DF]">{isPerimenopauseConsultation ? 'Parity' : 'Blood'}</dt>
+                      <dd className="break-words text-[20px] font-semibold leading-[1.4]">{isPerimenopauseConsultation ? recordedParity || '—' : displayHistoryValue(recordHistory.obstetric?.bloodGroup || recordHistory.medical?.bloodGroup) || '—'}</dd>
                     </div>
                   </dl>
                 </div>
-                <div className="mt-3 rounded-xl bg-[#FFF4DC] p-3 text-[#7A4700]">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide">Allergy</p>
-                  <p className="mt-1 line-clamp-2 text-[13px] font-semibold">{displayHistoryValue(recordHistory.allergies) || 'None recorded'}</p>
+                <div className="rounded-2xl bg-[#FFF4DC] px-[14px] py-3 text-[#7A4700]">
+                  <p className="text-[11px] font-bold uppercase leading-[1.4] tracking-[0.14em]">Allergy</p>
+                  <p className="break-words text-[18px] font-semibold leading-[1.4]">{displayHistoryValue(recordHistory.allergies) || 'None recorded'}</p>
                 </div>
-                <section className="mt-3 rounded-xl bg-[#FEFAF6] p-3 text-[#2A2622]" aria-label="Today's vitals" data-testid="consultation-patient-rail-vitals">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E655F]">Today’s vitals</p>
-                  <dl className="mt-3 grid grid-cols-2 gap-2">
-                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">BP</dt><dd className="text-[13px] font-semibold">{patientVitals.bp || '—'}</dd></div>
-                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">Pulse</dt><dd className="text-[13px] font-semibold">{patientVitals.pulse || '—'}</dd></div>
-                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">Weight</dt><dd className="text-[13px] font-semibold">{patientVitals.weight ? `${patientVitals.weight} kg` : '—'}</dd></div>
-                    <div className="rounded-lg bg-[#F8F3E8] p-2.5"><dt className="text-[11px] text-[#6E655F]">Temp</dt><dd className="text-[13px] font-semibold">{patientVitals.temp || patientVitals.temperature ? `${patientVitals.temp || patientVitals.temperature}°C` : '—'}</dd></div>
+                <section className="rounded-[18px] bg-[#FEFAF6] p-[14px] text-[#2A2622]" aria-label="Today's vitals" data-testid="consultation-patient-rail-vitals">
+                  <p className="text-[11px] font-semibold uppercase leading-[1.4] tracking-[0.14em] text-[#7A4A6B]">Today’s vitals</p>
+                  <dl className="mt-[10px] grid grid-cols-2 gap-2">
+                    <div className="rounded-xl bg-[#F6F0E2] px-2.5 py-2"><dt className="text-[12px] leading-[1.4] text-[#6E655F]">BP</dt><dd className="break-words text-[17px] font-semibold leading-[1.4]">{patientVitals.bp || '—'}</dd></div>
+                    <div className="rounded-xl bg-[#F6F0E2] px-2.5 py-2"><dt className="text-[12px] leading-[1.4] text-[#6E655F]">Pulse</dt><dd className="break-words text-[17px] font-semibold leading-[1.4]">{patientVitals.pulse || '—'}</dd></div>
+                    <div className="rounded-xl bg-[#F6F0E2] px-2.5 py-2"><dt className="text-[12px] leading-[1.4] text-[#6E655F]">Weight</dt><dd className="break-words text-[17px] font-semibold leading-[1.4]">{patientVitals.weight ? `${patientVitals.weight} kg` : '—'}</dd></div>
+                    <div className="rounded-xl bg-[#F6F0E2] px-2.5 py-2"><dt className="text-[12px] leading-[1.4] text-[#6E655F]">Temp</dt><dd className="break-words text-[17px] font-semibold leading-[1.4]">{patientVitals.temp || patientVitals.temperature ? `${patientVitals.temp || patientVitals.temperature} °C` : '—'}</dd></div>
                   </dl>
                 </section>
-                <p className="mt-auto pt-4 text-[11px] text-white/70">Last visit {previousVisit?.date ? new Date(previousVisit.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'not recorded'} · {activeContextMedications.length} active medicines</p>
+                <p className="text-[14px] leading-[1.4] text-[#E9D3DF]">Last visit {previousVisit?.date ? new Date(previousVisit.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'not recorded'} · {activeContextMedications.length} active medicines</p>
               </aside>
             )}
             {/* 1. STICKY PATIENT CONTEXT HEADER */}

@@ -76,7 +76,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.ok(source.indexOf(">Summary</button>") < source.indexOf(">Record</button>"));
   assert.match(source, /Next: \$\{consultationScreens\[activeConsultationScreenIndex \+ 1\]\.label\}/);
   assert.match(source, /data-testid="consultation-ipad-navigation"/);
-  assert.match(source, /w-\[240px\].*bg-\[#4A2A40\] px-\[18px\] py-5 text-white md:flex/);
+  assert.match(source, /w-\[240px\].*bg-\[#4A2A40\] px-\[18px\] py-\[22px\] text-white md:flex/);
   assert.match(source, /patientDetailTab === 'consultation' \? 'md:pl-\[240px\]' : patientDetailTab === 'summary' && isPatientOverview \? 'md:pl-\[340px\]' : isPatientOverview \? 'md:pl-\[184px\]'/);
   assert.match(source, /activeConsultationScreenIndex === index \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
   assert.match(source, /h-12 shrink-0 rounded-xl bg-\[#252822\] px-5 text-base/);
@@ -187,6 +187,9 @@ test("consultation patient rail keeps today's vitals visible independently of th
   assert.match(rail, /Today’s vitals/);
   for (const vital of ["BP", "Pulse", "Weight", "Temp"]) assert.ok(rail.includes(`>${vital}</dt>`), vital);
   assert.doesNotMatch(rail, /consultationStep|activeConsultationScreenIndex|consultationReviewOpen/);
+  assert.match(rail, /isPerimenopauseConsultation \? 'BMI' : 'G \/ P'/);
+  assert.match(rail, /isPerimenopauseConsultation \? pcosBmi \|\| '—'/);
+  assert.match(rail, /isPerimenopauseConsultation \? recordedParity \|\| '—'/);
 });
 
 test("vitals trend graphs are limited to Summary, not consultation steps", () => {
