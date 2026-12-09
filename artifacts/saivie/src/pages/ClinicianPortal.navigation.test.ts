@@ -82,7 +82,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /h-12 shrink-0 rounded-xl bg-\[#252822\] px-5 text-base/);
   assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
   assert.equal((source.match(/w-\[184px\]/g) || []).length, 1);
-  assert.match(source, /bg-\[#6A3B5C\].*data-testid="consultation-why-banner"/);
+  assert.match(source, /bg-\[#7A4A6B\].*data-testid="consultation-why-banner"/);
   assert.match(source, /selected \? isPcosConsultation \? 'border-\[#E0A124\] bg-\[#FFF2D3\] text-\[#6A4B18\]' : 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
   assert.match(source, /aria-label="Dictate complaint"/);
   assert.match(source, /Copilot · \{copilotSuggestionCount\}/);
@@ -98,6 +98,19 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
+});
+
+test("consultation context strips appear in reference order on each workflow step", () => {
+  const whyStart = source.indexOf('aria-label="Why she is here"');
+  const attentionStart = source.indexOf('aria-label="Needs your attention"', whyStart);
+  const contentStart = source.indexOf("patientDetailTab === 'menopause'", attentionStart);
+  assert.ok(whyStart >= 0 && attentionStart > whyStart && contentStart > attentionStart);
+  const why = source.slice(source.lastIndexOf("{patientDetailTab === 'consultation'", whyStart), attentionStart);
+  assert.match(why, /!consultationReviewOpen/);
+  assert.doesNotMatch(why, /activeConsultationScreenIndex/);
+  assert.match(why, /min-h-16/);
+  assert.match(why, /consultationReason/);
+  assert.match(source.slice(attentionStart, contentStart), /flaggedLabResults\.slice\(0, 3\)/);
 });
 
 test("consultation header title uses the same sans-serif style as its navigation controls", () => {

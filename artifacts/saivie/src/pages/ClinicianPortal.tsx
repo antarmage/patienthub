@@ -5363,11 +5363,16 @@ export default function ClinicianPortal() {
               </nav>
             </header>
 
-            {patientDetailTab === 'consultation' && !consultationReviewOpen && flaggedLabResults.length > 0 && <section aria-label="Needs your attention" className="flex h-9 shrink-0 items-center gap-3 overflow-hidden border-b border-[#EBC4BC] bg-[#F8E6E1] px-5 text-[#974946]" data-testid="consultation-flagged-results">
-              <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em]">⚑ Needs your attention</span>
+            {patientDetailTab === 'consultation' && !consultationReviewOpen && <section aria-label="Why she is here" className="flex min-h-16 shrink-0 flex-col items-start justify-center gap-1 bg-[#7A4A6B] px-6 py-2 text-white sm:flex-row sm:items-center sm:justify-start sm:gap-4" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }} data-testid="consultation-why-banner">
+              <span className="shrink-0 text-[12px] font-semibold uppercase leading-[1.4] tracking-[0.16em] text-[#F0D9E5]">Why she is here</span>
+              <span className="min-w-0 whitespace-pre-wrap text-[21px] font-medium leading-[1.4]">{consultationReason}</span>
+            </section>}
+
+            {patientDetailTab === 'consultation' && !consultationReviewOpen && flaggedLabResults.length > 0 && <section aria-label="Needs your attention" className="flex h-9 shrink-0 items-center gap-3.5 overflow-x-auto border-b border-[#EBC4BC] bg-[#F8E6E1] px-6 text-[#974946]" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }} data-testid="consultation-flagged-results">
+              <span className="shrink-0 whitespace-nowrap text-[12px] font-bold uppercase leading-[1.4] tracking-[0.14em]">⚑ Needs your attention</span>
               {flaggedLabResults.slice(0, 3).map((result: { id: number; testName?: string; status?: string; value?: number | null; unit?: string | null; results?: unknown }) =>
-                <span key={result.id} className="shrink-0 whitespace-nowrap text-[13px] font-semibold">{result.testName || 'Lab result'} {recordedLabValue(result) || 'Value not recorded'} <span className="text-[11px]">{result.status}</span></span>)}
-              {flaggedLabResults.length > 3 && <span className="shrink-0 text-[13px]">{flaggedLabResults.length - 3} other flagged results</span>}
+                <span key={result.id} className="shrink-0 whitespace-nowrap text-[15px] font-semibold leading-[1.4]">{result.testName || 'Lab result'} {recordedLabValue(result) || 'Value not recorded'} <span className="text-[12px]">{result.status}</span></span>)}
+              {flaggedLabResults.length > 3 && <span className="shrink-0 whitespace-nowrap text-[14px] leading-[1.4] text-[#6E655F]">{flaggedLabResults.length - 3} other flagged results</span>}
             </section>}
 
             {patientDetailTab === 'menopause' && menopauseTabAllowed(careMode) && <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5">
@@ -5443,10 +5448,6 @@ export default function ClinicianPortal() {
             {patientDetailTab === 'consultation' && (
               <>
               <div className={`min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 md:p-0 ${consultationReviewOpen ? 'hidden' : ''}`}>
-                  {activeConsultationScreenIndex !== 0 && <div className="sticky top-0 z-10 mb-0 border-0 bg-[#6A3B5C] px-4 py-2 text-white" data-testid="consultation-why-banner">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/75">Why is she here?</p>
-                    <p className="mt-0.5 whitespace-pre-wrap text-sm font-semibold leading-relaxed">{consultationReason}</p>
-                  </div>}
                 <div className="mx-auto max-w-[1600px] space-y-4">
                   <details className="rounded-lg border border-saivie-border bg-saivie-ivory p-3 md:hidden">
                     <summary className="cursor-pointer text-xs font-semibold text-saivie-teal">Patient context &amp; vitals</summary>
