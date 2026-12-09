@@ -83,7 +83,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
   assert.equal((source.match(/w-\[184px\]/g) || []).length, 1);
   assert.match(source, /bg-\[#7A4A6B\].*data-testid="consultation-why-banner"/);
-  assert.match(source, /selected \? isPcosConsultation \? 'border-\[#E0A124\] bg-\[#FFF2D3\] text-\[#6A4B18\]' : 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
+  assert.match(source, /selected \? `border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]/);
   assert.match(source, /aria-label="Dictate complaint"/);
   assert.match(source, /Copilot · \{copilotSuggestionCount\}/);
   assert.match(source, /aria-label=\{\`\$\{added \? 'Remove' : 'Add'\} suggested question:/);
@@ -233,7 +233,7 @@ test("iPad consultation palette is scoped to the consultation workspace", () => 
 });
 
 test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
-  assert.match(source, /rounded-\[24px\] bg-\[#252822\].*data-testid="consultation-reason-entry"/);
+  assert.match(source, /isPcosConsultation \? 'bg-\[#7A4A6B\]' : 'bg-\[#252822\]'.*data-testid="consultation-reason-entry"/);
   assert.match(source, /className="text-xs font-semibold uppercase tracking-\[0\.16em\] text-\[#F0D9E5\]">\s*Chief complaint ·/);
   for (const selector of [
     'data-testid="consultation-reason-screen"',
@@ -272,11 +272,10 @@ test("PCOS Reason and history show cycle context, symptoms, and pregnancy goals"
   for (const text of [
     "3 months", "6 months", "8 months +", "1 year +",
     "Acne", "Excess hair", "Hair thinning", "Weight gain",
-    "Cycle history · from record", "Planning a pregnancy?",
+    "Planning a pregnancy?",
     "Not now", "Within a year", "Trying now", "Cycle regularity?",
-    "Cycle-by-cycle dates are not available here",
   ]) assert.ok(source.includes(text), text);
-  assert.match(source, /pcosCurrentCycleDays != null \? `\$\{pcosCurrentCycleDays\} days since LMP` : 'LMP not recorded'/);
+  assert.match(source, /<PcosCycleHistory patientId=\{selectedPatient\.id\}/);
   assert.match(source, /updateReasonNoteSection\('Pregnancy plans'/);
   assert.match(source, /pcosReasonHistorySummary \|\| 'No cycle, medical, surgical or family history recorded\.'/);
 });

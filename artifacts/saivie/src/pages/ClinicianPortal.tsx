@@ -64,6 +64,7 @@ import { clinicianNavigationSearch, readClinicianNavigation, type PatientDetailT
 import { ObstetricExamination } from "@/components/ObstetricExamination";
 import { PostpartumExamination } from "@/components/PostpartumExamination";
 import { PcosExamination } from "@/components/PcosExamination";
+import { PcosCycleHistory } from "@/components/PcosCycleHistory";
 import { PerimenopauseExamination } from "@/components/PerimenopauseExamination";
 import { PregnancyMedicationIllustration } from "@/components/PregnancyMedicationIllustration";
 import { ReportedMedicationHistory, reportedMedicationHistory } from "@/components/ReportedMedicationHistory";
@@ -1615,13 +1616,6 @@ export default function ClinicianPortal() {
     : "";
   const pcosLmp = [selectedPatient?.lmp, patientIntakeHistory.cycle?.lastPeriod]
     .find((value): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value.trim())) || '';
-  const pcosCurrentCycleDays = (() => {
-    if (!pcosLmp) return null;
-    const recordedDate = new Date(`${pcosLmp.slice(0, 10)}T00:00:00`);
-    const todayDate = new Date(`${indiaToday()}T00:00:00`);
-    const days = Math.floor((todayDate.getTime() - recordedDate.getTime()) / 86_400_000);
-    return Number.isFinite(days) && days >= 0 ? days : null;
-  })();
   const pcosTypicalCycleLength = displayHistoryValue(
     selectedPatient?.cycleLength || patientIntakeHistory.cycle?.cycleLength,
   );
@@ -5485,13 +5479,13 @@ export default function ClinicianPortal() {
                       <div className="min-h-[280px] px-4 py-[10px] sm:px-6">
                         {activeConsultationScreenIndex === 0 && (
                           <div className="space-y-[10px]" data-testid="consultation-reason-screen">
-                            <section className="rounded-[24px] bg-[#252822] px-5 py-3.5 text-white" data-testid="consultation-reason-entry">
+                            <section className={`rounded-[24px] px-5 py-3.5 text-white ${isPcosConsultation ? 'bg-[#7A4A6B]' : 'bg-[#252822]'}`} data-testid="consultation-reason-entry">
                               <div className="flex items-center justify-between gap-3">
                                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F0D9E5]">
                                   Chief complaint · {activeAppointment?.chiefComplaint || activeAppointment?.reason || selectedPatient.appointmentChiefComplaint ? 'from booking, reception' : 'from patient file'}
                                 </p>
                                 <Button type="button" variant="outline" aria-pressed={reasonConfirmed}
-                                  className={`h-10 shrink-0 rounded-xl border-0 px-4 text-sm font-semibold ${reasonConfirmed ? 'bg-[#E8F7EF] text-[#0E6B47] hover:bg-[#E8F7EF] hover:text-[#0E6B47]' : 'bg-[#FEFAF6] text-[#6A3B5C] hover:bg-[#F4E8EE] hover:text-[#6A3B5C]'}`}
+                                  className={`shrink-0 rounded-xl border-0 font-semibold ${isPcosConsultation ? 'h-12 px-5 text-[17px]' : 'h-10 px-4 text-sm'} ${reasonConfirmed ? 'bg-[#E8F7EF] text-[#0E6B47] hover:bg-[#E8F7EF] hover:text-[#0E6B47]' : 'bg-[#FEFAF6] text-[#6A3B5C] hover:bg-[#F4E8EE] hover:text-[#6A3B5C]'}`}
                                   onClick={() => setReasonConfirmed(true)}>
                                   <Check className="mr-1.5 h-4 w-4" />Looks right
                                 </Button>
@@ -5503,7 +5497,7 @@ export default function ClinicianPortal() {
                                   value={soapSubjectiveDraft}
                                   onChange={(event) => { setSoapSubjectiveDraft(event.target.value); setReasonConfirmed(false); }}
                                   placeholder="Enter the reason for today’s visit"
-                                  className="min-h-12 min-w-0 flex-1 resize-none rounded-xl border border-white/35 bg-white/[0.12] px-4 py-2.5 text-base font-medium text-white placeholder:text-white/55 focus-visible:ring-[#F0D9E5] md:text-lg"
+                                  className={`min-h-12 min-w-0 flex-1 resize-none text-white placeholder:text-white/55 focus-visible:ring-[#F0D9E5] ${isPcosConsultation ? 'rounded-none border-0 bg-transparent px-0 py-1 text-[22px] font-medium shadow-none md:text-[22px]' : 'rounded-xl border border-white/35 bg-white/[0.12] px-4 py-2.5 text-base font-medium md:text-lg'}`}
                                   data-testid="input-consultation-first-impression"
                                 />
                                 <Button type="button" variant="outline" size="icon" aria-label="Dictate complaint" title={isRecording ? 'Stop dictation' : 'Dictate complaint'}
@@ -5515,7 +5509,7 @@ export default function ClinicianPortal() {
                               </div>
                               {soapTranscript && <p className="mt-2 text-xs text-white/70">Dictation draft</p>}
                               <div className="mt-2 flex flex-wrap items-center gap-2">
-                                <span className="mr-1 text-[13px] text-white/75">How long?</span>
+                                <span className={`mr-1 text-white/75 ${isPcosConsultation ? 'text-[15px]' : 'text-[13px]'}`}>How long?</span>
                                 {reasonDurationOptions.map((duration) => (
                                   <button key={duration} type="button" aria-pressed={reasonDuration === duration}
                                     onClick={() => {
@@ -5523,14 +5517,14 @@ export default function ClinicianPortal() {
                                       setReasonDuration(next);
                                       updateReasonNoteSection('Duration', next);
                                     }}
-                                    className={`min-h-11 rounded-xl border px-3 text-sm font-semibold transition-colors ${reasonDuration === duration ? 'border-[#FEFAF6] bg-[#FEFAF6] text-[#6A3B5C]' : 'border-white/35 bg-transparent text-white hover:bg-white/10'}`}>
+                                    className={`rounded-[14px] border transition-colors ${isPcosConsultation ? 'min-h-12 px-[18px] text-[17px]' : 'min-h-11 px-3 text-sm font-semibold'} ${reasonDuration === duration ? 'border-[#FEFAF6] bg-[#FEFAF6] font-semibold text-[#6A3B5C]' : 'border-white/35 bg-transparent text-white hover:bg-white/10'}`}>
                                     {duration}{reasonDuration === duration && <Check className="ml-1 inline h-3 w-3" />}
                                   </button>
                                 ))}
                               </div>
                             </section>
 
-                            <div className="grid items-start gap-[10px] lg:grid-cols-2">
+                            <div className={`grid lg:grid-cols-2 ${isPcosConsultation ? 'items-stretch gap-[14px]' : 'items-start gap-[10px]'}`}>
                               {isPerimenopauseConsultation ? (
                                 <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-menopause-symptoms">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -5558,7 +5552,7 @@ export default function ClinicianPortal() {
                                   </div>
                                   <p className="mt-3 text-[10px] text-saivie-plum">Ratings are recorded in today’s visit note.</p>
                                 </section>
-                              ) : (
+                              ) : !isPcosConsultation ? (
                               <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-red-flags">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <h3 className="text-sm font-semibold text-saivie-plum">{isPcosConsultation ? 'Urgent symptoms to review' : 'Any red flags?'}</h3>
@@ -5577,7 +5571,9 @@ export default function ClinicianPortal() {
                                   })}
                                 </div>
                               </section>
-                              )}
+                              ) : null}
+
+                              {isPcosConsultation && <PcosCycleHistory patientId={selectedPatient.id} lmp={pcosLmp} typicalCycle={pcosTypicalCycleLength} regularity={pcosCycleRegularity} />}
 
                               {isPerimenopauseConsultation ? (
                                 <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-menopause-cycle-and-safety">
@@ -5629,12 +5625,12 @@ export default function ClinicianPortal() {
                                 </section>
                               ) : (
                               <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-other-symptoms">
-                                <h3 className="text-sm font-semibold text-saivie-plum">{isPostpartumConsultation ? 'Other concerns · tap to add' : isPcosConsultation ? 'Symptoms · tap to add' : 'Other symptoms · tap to add'}</h3>
-                                <div className="mt-3 flex flex-wrap gap-2">
+                                <h3 className={isPcosConsultation ? "text-[15px] font-semibold text-[#6E655F]" : "text-sm font-semibold text-saivie-plum"}>{isPostpartumConsultation ? 'Other concerns · tap to add' : isPcosConsultation ? 'Symptoms · tap to add' : 'Other symptoms · tap to add'}</h3>
+                                <div className={`${isPcosConsultation ? 'mt-2' : 'mt-3'} flex flex-wrap gap-2`}>
                                   {reasonSymptomOptions.map((symptom) => {
                                     const selected = pregnancySymptomSelections.includes(symptom);
                                     return <button key={symptom} type="button" aria-pressed={selected} onClick={() => toggleReasonSymptom(symptom)}
-                                      className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selected ? isPcosConsultation ? 'border-[#E0A124] bg-[#FFF2D3] text-[#6A4B18]' : 'border-[#7A4A6B] bg-[#F4E8EE] text-[#6A3B5C]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      className={`min-h-11 border ${isPcosConsultation ? 'rounded-[14px] px-4 text-base' : 'rounded-xl px-3 text-sm font-medium'} ${selected ? `border-[#7A4A6B] bg-[#F4E8EE] text-[#6A3B5C] ${isPcosConsultation ? 'font-semibold' : ''}` : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
                                       {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{symptom}
                                     </button>;
                                   })}
@@ -5652,43 +5648,10 @@ export default function ClinicianPortal() {
                                     placeholder={isPostpartumConsultation ? "When did it start? Add relevant details" : isPcosConsultation ? "Add duration, pattern or impact" : "Since when and how often?"}
                                     className="mt-3 h-10 text-xs" data-testid="input-pregnancy-symptom-details" />
                                 )}
-                                <p className="mt-3 text-[10px] text-saivie-plum">Selected symptoms are added to the visit note.</p>
-                              </section>
-                              )}
-
-                              {isPcosConsultation && (
-                                <section className="order-first rounded-[22px] border border-[#E8D8B3] bg-[#FFF9EC] p-4 lg:col-span-2" data-testid="consultation-pcos-cycle-history">
-                                  <div className="flex flex-wrap items-start justify-between gap-2">
-                                    <div>
-                                      <h3 className="text-sm font-semibold text-saivie-plum">Cycle history · from record</h3>
-                                      <p className="mt-1 text-xs text-[#6E655F]">Confirm the dates and pattern with the patient.</p>
-                                    </div>
-                                    <span className="rounded-full bg-[#FFB534] px-3 py-1 text-xs font-semibold text-[#4A3610]">
-                                      {pcosCurrentCycleDays != null ? `${pcosCurrentCycleDays} days since LMP` : 'LMP not recorded'}
-                                    </span>
-                                  </div>
-                                  <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                                    <div className="rounded-xl bg-white/80 p-3">
-                                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#6E655F]">Last period</dt>
-                                      <dd className="mt-1 text-sm font-semibold text-saivie-plum">{pcosLmp ? new Date(`${pcosLmp.slice(0, 10)}T12:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Not recorded'}</dd>
-                                    </div>
-                                    <div className="rounded-xl bg-white/80 p-3">
-                                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#6E655F]">Typical cycle</dt>
-                                      <dd className="mt-1 text-sm font-semibold text-saivie-plum">{pcosTypicalCycleLength !== 'Not recorded' ? `${pcosTypicalCycleLength} days` : 'Not recorded'}</dd>
-                                    </div>
-                                    <div className="col-span-2 rounded-xl bg-white/80 p-3 sm:col-span-1">
-                                      <dt className="text-[10px] font-semibold uppercase tracking-wide text-[#6E655F]">Regularity</dt>
-                                      <dd className="mt-1 text-sm font-semibold capitalize text-saivie-plum">{pcosCycleRegularity}</dd>
-                                    </div>
-                                  </dl>
-                                  <p className="mt-3 text-[10px] text-[#6E655F]">Cycle-by-cycle dates are not available here; values above use the latest recorded history.</p>
-                                </section>
-                              )}
-
-                              {isPcosConsultation && (
-                                <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-pcos-pregnancy-planning">
-                                  <h3 className="text-sm font-semibold text-saivie-plum">Planning a pregnancy?</h3>
-                                  <div className="mt-3 flex flex-wrap gap-2">
+                                {!isPcosConsultation && <p className="mt-3 text-[10px] text-saivie-plum">Selected symptoms are added to the visit note.</p>}
+                                {isPcosConsultation && <div className="mt-2" data-testid="consultation-pcos-pregnancy-planning">
+                                  <h3 className="text-[15px] font-semibold text-[#6E655F]">Planning a pregnancy?</h3>
+                                  <div className="mt-2 flex flex-wrap gap-2">
                                     {['Not now', 'Within a year', 'Trying now'].map((plan) => (
                                       <button key={plan} type="button" aria-pressed={pcosPregnancyPlan === plan}
                                         onClick={() => {
@@ -5696,24 +5659,26 @@ export default function ClinicianPortal() {
                                           setPcosPregnancyPlan(next);
                                           updateReasonNoteSection('Pregnancy plans', next);
                                         }}
-                                        className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${pcosPregnancyPlan === plan ? 'border-[#E0A124] bg-[#FFF2D3] text-[#6A4B18]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                        className={`min-h-11 rounded-[14px] border px-4 text-base ${pcosPregnancyPlan === plan ? 'border-[#7A4A6B] bg-[#F4E8EE] font-semibold text-[#6A3B5C]' : 'border-[#E6DECF] bg-saivie-ivory text-[#2A2622] hover:bg-saivie-surface-muted'}`}>
                                         {pcosPregnancyPlan === plan && <Check className="mr-1 inline h-3.5 w-3.5" />}{plan}
                                       </button>
                                     ))}
                                     <button type="button" onClick={() => toggleCopilotQuestion('How have your cycle lengths and regularity changed over time?')}
-                                      className="min-h-11 rounded-xl border border-[#E8D8B3] bg-[#FFF9EC] px-3 text-sm font-medium text-[#6A4B18] hover:bg-[#FFF2D3]">
+                                      className="min-h-11 rounded-[14px] border border-dashed border-[#7A4A6B] bg-[#FFFBF7] px-4 text-base text-[#6A3B5C] hover:bg-[#F4E8EE]">
                                       ✦ Cycle regularity?
                                     </button>
                                   </div>
-                                </section>
+                                </div>}
+                              </section>
                               )}
+
                             </div>
 
                             {!isPerimenopauseConsultation && <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory px-4 py-3" data-testid="consultation-history-summary">
                               <div className="flex flex-wrap items-center justify-between gap-3">
                                 <div className="min-w-0 flex-1">
                                   <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6E655F]">History · from record</p>
-                                  <p className="mt-1 text-base font-medium leading-relaxed text-saivie-plum">
+                                  <p className={`mt-1 font-medium leading-relaxed text-saivie-plum ${isPcosConsultation ? 'text-lg' : 'text-base'}`}>
                                     {isPostpartumConsultation
                                       ? postpartumReasonHistorySummary || 'No postpartum, medical or surgical history recorded.'
                                       : isPcosConsultation
@@ -5724,13 +5689,32 @@ export default function ClinicianPortal() {
                                   {isPostpartumConsultation && postpartumDeliveryQuery.isError && <p role="alert" className="mt-1 text-[10px] text-rose-700">Delivery history could not be loaded. <Button type="button" variant="link" size="sm" className="h-auto p-0 text-[10px]" onClick={() => void postpartumDeliveryQuery.refetch()}>Retry</Button></p>}
                                 </div>
                                 <div className="flex shrink-0 gap-2">
-                                  <Button type="button" variant="outline" size="sm" className="h-10 rounded-xl border-[#DDD3C2] px-4 text-sm" onClick={() => setPregnancyProfileOpen(true)}>Edit</Button>
+                                  <Button type="button" variant="outline" size="sm" className={`rounded-[14px] border-[#DDD3C2] ${isPcosConsultation ? 'h-12 px-[18px] text-base' : 'h-10 px-4 text-sm'}`} onClick={() => setPregnancyProfileOpen(true)}>Edit</Button>
                                   <Button type="button" size="sm" aria-pressed={historyConfirmed}
-                                    className={`h-10 rounded-xl px-4 text-sm ${historyConfirmed ? 'bg-[#E8F7EF] text-[#0E6B47] hover:bg-[#E8F7EF]' : 'bg-[#E8F7EF] text-[#0E6B47] hover:bg-[#D5F0E2]'}`}
+                                    className={`rounded-[14px] ${isPcosConsultation ? 'h-12 border border-[#7A4A6B] bg-[#F4E8EE] px-[18px] text-base text-[#6A3B5C] hover:bg-[#F4E8EE]' : 'h-10 bg-[#E8F7EF] px-4 text-sm text-[#0E6B47] hover:bg-[#D5F0E2]'}`}
                                     onClick={() => setHistoryConfirmed((confirmed) => !confirmed)}>
                                     <Check className="mr-1 h-4 w-4" />{historyConfirmed ? 'Confirmed' : 'Correct'}
                                   </Button>
                                 </div>
+                              </div>
+                            </section>}
+
+                            {isPcosConsultation && <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-red-flags">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-saivie-plum">Urgent symptoms to review</h3>
+                                <button type="button" aria-pressed={noReasonRedFlags} onClick={chooseNoReasonFlags}
+                                  className={`min-h-11 rounded-xl px-3 text-sm font-semibold ${noReasonRedFlags ? 'bg-[#E8F7EF] text-[#0E6B47]' : 'border border-saivie-border bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                  <Check className="mr-1 inline h-3.5 w-3.5" />None reported
+                                </button>
+                              </div>
+                              <div className="mt-3 flex flex-wrap gap-2">
+                                {reasonRedFlagOptions.map((flag) => {
+                                  const selected = selectedReasonRedFlags.includes(flag);
+                                  return <button key={flag} type="button" aria-pressed={selected} onClick={() => toggleReasonFlag(flag)}
+                                    className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selected ? 'border-[#EBC4BC] bg-[#F8E6E1] text-[#974946]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                    {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{flag}
+                                  </button>;
+                                })}
                               </div>
                             </section>}
 
