@@ -4945,9 +4945,9 @@ export default function ClinicianPortal() {
             <header className="bg-saivie-ivory border-b border-saivie-border shrink-0 z-10 shadow-sm relative w-full">
               <div className={`flex flex-wrap items-center justify-between gap-2 px-4 ${patientDetailTab === 'consultation' ? 'py-2' : 'py-3'}`}>
                  <div className="flex items-center gap-4">
-                      {patientDetailTab !== 'consultation' && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setActiveView('patient_list')} aria-label="Back to patients">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setActiveView('patient_list')} aria-label="Back to patients">
                         <ChevronRight className="w-4 h-4 text-saivie-plum rotate-180" />
-                      </Button>}
+                      </Button>
                     <div className={`flex items-center gap-3 ${patientDetailTab === 'consultation' ? 'md:hidden' : ''}`}>
                        <Avatar className={`h-9 w-9 border border-saivie-border bg-saivie-sage text-saivie-plum text-sm ${isPatientOverview ? 'lg:hidden' : ''}`}>
                           <AvatarFallback>{selectedPatient.name?.split(' ').map((n: string) => n[0]).join('').slice(0, 2).toUpperCase()}</AvatarFallback>

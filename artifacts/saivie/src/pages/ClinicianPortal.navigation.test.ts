@@ -49,6 +49,7 @@ test("consultation add menu retains test and medication actions", () => {
 });
 
 test("consultation keeps patient context available across the three themed screens and review", () => {
+  assert.match(source, /<Button variant="ghost" size="icon" className="h-8 w-8" onClick=\{\(\) => setActiveView\('patient_list'\)\} aria-label="Back to patients">/);
   assert.match(source, /data-testid="patient-file-menu"/);
   assert.match(source, /data-testid="consultation-context-menu"/);
   assert.match(source, /data-testid="consultation-why-banner"/);
