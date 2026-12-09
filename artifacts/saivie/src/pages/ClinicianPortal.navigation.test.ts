@@ -6,6 +6,12 @@ import ts from "typescript";
 const source = readFileSync(new URL("./ClinicianPortal.tsx", import.meta.url), "utf8");
 const diagnosisEditorSource = readFileSync(new URL("../components/IcdDiagnoses.tsx", import.meta.url), "utf8");
 const planOrderDialogsSource = readFileSync(new URL("../components/ConsultationPlanOrderDialogs.tsx", import.meta.url), "utf8");
+const postpartumExaminationSource = readFileSync(new URL("../components/PostpartumExamination.tsx", import.meta.url), "utf8");
+const postpartumExaminationModelSource = readFileSync(new URL("../lib/postpartumExamination.ts", import.meta.url), "utf8");
+const pcosExaminationSource = readFileSync(new URL("../components/PcosExamination.tsx", import.meta.url), "utf8");
+const pcosExaminationModelSource = readFileSync(new URL("../lib/pcosExamination.ts", import.meta.url), "utf8");
+const perimenopauseExaminationSource = readFileSync(new URL("../components/PerimenopauseExamination.tsx", import.meta.url), "utf8");
+const perimenopauseExaminationModelSource = readFileSync(new URL("../lib/perimenopauseExamination.ts", import.meta.url), "utf8");
 const navigationStyles = readFileSync(new URL("../components/portal-navigation.css", import.meta.url), "utf8");
 const file = ts.createSourceFile("ClinicianPortal.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const nodes: ts.Node[] = [];
@@ -49,7 +55,12 @@ test("consultation add menu retains test and medication actions", () => {
 });
 
 test("consultation keeps patient context available across the three themed screens and review", () => {
-  assert.match(source, /<Button variant="ghost" size="icon" className="h-8 w-8" onClick=\{\(\) => setActiveView\('patient_list'\)\} aria-label="Back to patients">/);
+  const consultationRailStart = source.lastIndexOf('data-testid="consultation-patient-rail"');
+  const consultationRailEnd = source.indexOf("</aside>", consultationRailStart);
+  const consultationRail = source.slice(consultationRailStart, consultationRailEnd);
+  assert.ok(consultationRail.includes('data-testid="consultation-back-to-patients"'));
+  assert.match(consultationRail, /aria-label="Back to patients"/);
+  assert.match(source, /patientDetailTab === 'consultation' \? 'md:hidden' : ''/);
   assert.match(source, /data-testid="patient-file-menu"/);
   assert.match(source, /data-testid="consultation-context-menu"/);
   assert.match(source, /data-testid="consultation-why-banner"/);
@@ -71,7 +82,7 @@ test("consultation keeps patient context available across the three themed scree
   assert.equal((source.match(/data-testid="consultation-patient-rail"/g) || []).length, 2);
   assert.equal((source.match(/w-\[184px\]/g) || []).length, 1);
   assert.match(source, /bg-\[#6A3B5C\].*data-testid="consultation-why-banner"/);
-  assert.match(source, /selected \? 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
+  assert.match(source, /selected \? isPcosConsultation \? 'border-\[#E0A124\] bg-\[#FFF2D3\] text-\[#6A4B18\]' : 'border-\[#7A4A6B\] bg-\[#F4E8EE\] text-\[#6A3B5C\]'/);
   assert.match(source, /aria-label="Dictate complaint"/);
   assert.match(source, /Copilot · \{copilotSuggestionCount\}/);
   assert.match(source, /aria-label=\{\`\$\{added \? 'Remove' : 'Add'\} suggested question:/);
@@ -86,6 +97,45 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
+});
+
+test("postpartum consultation uses its dedicated examination layout and saves structured findings", () => {
+  assert.match(source, /isPostpartumConsultation = careMode === "postpartum" && !showPregnancyContext/);
+  assert.match(source, /<PostpartumExamination key=\{consultationSurveyKey\} value=\{postpartumDraft\}/);
+  assert.match(source, /postpartumVisitExamination\(assessmentVisit\?\.examination, soapObjectiveDraft, postpartumDraft\)/);
+  assert.match(source, /objectiveEdits\?\.key === consultationSurveyKey \|\| obstetricEdits\?\.key === consultationSurveyKey \|\| postpartumEdits\?\.key === consultationSurveyKey \|\| pcosEdits\?\.key === consultationSurveyKey \|\| perimenopauseEdits\?\.key === consultationSurveyKey \? \{ objective: consultationObjective \}/);
+  assert.match(postpartumExaminationSource, /aria-label="Postpartum examination areas"/);
+  assert.match(postpartumExaminationSource, /Next: \{nextArea\.label\}/);
+  assert.match(postpartumExaminationSource, /Note from your findings/);
+  for (const label of ["Wound (LSCS)", "Breasts", "Uterus & lochia", "Mood (EPDS)"]) {
+    assert.ok(postpartumExaminationModelSource.includes(label), label);
+  }
+});
+
+test("PCOS consultation uses its dedicated examination layout and saves structured findings", () => {
+  assert.match(source, /showPcosPanel = isPcosConsultation/);
+  assert.match(source, /<PcosExamination key=\{consultationSurveyKey\} value=\{pcosDraft\}/);
+  assert.match(source, /pcosVisitExamination\(assessmentVisit\?\.examination, soapObjectiveDraft, pcosDraft, pcosExaminationContext\)/);
+  assert.match(source, /pcosEdits\?\.key === consultationSurveyKey/);
+  assert.match(pcosExaminationSource, /aria-label="PCOS examination areas"/);
+  assert.match(pcosExaminationSource, /Next: \{nextArea\.label\}/);
+  assert.match(pcosExaminationSource, /data-testid="pcos-examination-metabolic-prompt"/);
+  for (const label of ["General & BMI", "Skin", "Thyroid", "Breasts", "Abdomen", "Pelvic"]) {
+    assert.ok(pcosExaminationModelSource.includes(label), label);
+  }
+});
+
+test("perimenopause consultation uses its dedicated examination layout and saves structured findings", () => {
+  assert.match(source, /showPerimenopausePanel = isPerimenopauseConsultation/);
+  assert.match(source, /<PerimenopauseExamination key=\{consultationSurveyKey\} value=\{perimenopauseDraft\}/);
+  assert.match(source, /perimenopauseVisitExamination\(assessmentVisit\?\.examination, soapObjectiveDraft, perimenopauseDraft, perimenopauseExaminationContext\)/);
+  assert.match(source, /perimenopauseEdits\?\.key === consultationSurveyKey/);
+  assert.match(perimenopauseExaminationSource, /aria-label="Perimenopause examination areas"/);
+  assert.match(perimenopauseExaminationSource, /Next: \{nextArea\.label\}/);
+  assert.match(perimenopauseExaminationSource, /Review whether screening is due based on age and local guidance/);
+  for (const label of ["General & BP", "Thyroid", "Breasts", "Abdomen", "Pelvic", "Speculum & Pap"]) {
+    assert.ok(perimenopauseExaminationModelSource.includes(label), label);
+  }
 });
 
 test("consultation patient rail keeps today's vitals visible independently of the workflow step", () => {
@@ -166,6 +216,47 @@ test("Reason screen presents the complaint, duration, red flags, symptoms and re
   assert.match(source, /updateReasonNoteSection\('Duration'/);
   assert.match(source, /updateReasonNoteSection\('Red flags selected'/);
   assert.match(source, /updateReasonNoteSection\('Symptoms selected'/);
+});
+
+test("postpartum Reason and history use postpartum-specific concerns and recorded delivery context", () => {
+  for (const text of [
+    "Heavy bleeding", "Breast lump or pain", "Calf pain or swelling", "Chest pain or breathless",
+    "Low mood or self-harm thoughts", "Wound pain", "Poor sleep", "Feeding trouble", "Mood low",
+    "Dizziness", "None of the red flags", "Other concerns · tap to add",
+  ]) assert.ok(source.includes(text), text);
+  assert.match(source, /isPostpartumConsultation = careMode === "postpartum" && !showPregnancyContext/);
+  assert.match(source, /deliveryRecordSchema\.parse\(record\)/);
+  assert.match(source, /postpartumDeliverySummary/);
+  assert.match(source, /Delivery history could not be loaded/);
+  assert.match(source, /postpartumReasonHistorySummary \|\| 'No postpartum, medical or surgical history recorded\.'/);
+});
+
+test("PCOS Reason and history show cycle context, symptoms, and pregnancy goals", () => {
+  assert.match(source, /isPcosConsultation = !showPregnancyContext && !isPostpartumConsultation/);
+  for (const text of [
+    "3 months", "6 months", "8 months +", "1 year +",
+    "Acne", "Excess hair", "Hair thinning", "Weight gain",
+    "Cycle history · from record", "Planning a pregnancy?",
+    "Not now", "Within a year", "Trying now", "Cycle regularity?",
+    "Cycle-by-cycle dates are not available here",
+  ]) assert.ok(source.includes(text), text);
+  assert.match(source, /pcosCurrentCycleDays != null \? `\$\{pcosCurrentCycleDays\} days since LMP` : 'LMP not recorded'/);
+  assert.match(source, /updateReasonNoteSection\('Pregnancy plans'/);
+  assert.match(source, /pcosReasonHistorySummary \|\| 'No cycle, medical, surgical or family history recorded\.'/);
+});
+
+test("perimenopause Reason and history record symptom severity, cycle changes, and safety concerns", () => {
+  assert.match(source, /isPerimenopauseConsultation = !showPregnancyContext && !isPostpartumConsultation && !isPcosConsultation/);
+  for (const text of [
+    "Symptoms · how bad is each?", "Hot flushes", "Night sweats", "Sleep", "Mood or anxiety",
+    "Vaginal dryness", "Joint aches", "Periods lately", "Irregular", "Missed some", "Heavier",
+    "Bleeding after sex", "Bleeding between periods", "Very heavy bleeding", "Pelvic pain",
+    "Thoughts of self-harm", "Contraception &amp; history · from record",
+    "this total is not a validated diagnostic score",
+  ]) assert.ok(source.includes(text), text);
+  assert.match(source, /updateReasonNoteSection\('Menopause symptoms'/);
+  assert.match(source, /updateReasonNoteSection\('Periods lately'/);
+  assert.match(source, /perimenopauseHistorySummary \|\| 'No contraception or medical history recorded\.'/);
 });
 
 test("Assessment & plan presents diagnoses and actionable plan cards without the impression panel", () => {
