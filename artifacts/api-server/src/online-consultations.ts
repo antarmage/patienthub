@@ -3,7 +3,8 @@ import type { Express, Request, Response } from "express";
 import rateLimit from "express-rate-limit";
 import type { Appointment, InsertAppointment, Patient, Provider, VisitHistory, Document, PatientDocument } from "@workspace/db";
 import type { AccessActor } from "./clinical-access";
-import { createGoogleMeeting, exchangeGoogleCode, googleAuthorizationUrl, onlineConfig, OnlineConsultationError, onlineTokenHash, openOnlineSecret, sealOnlineSecret } from "./google-meet";
+import { onlineConfig, OnlineConsultationError, onlineTokenHash, openOnlineSecret, sealOnlineSecret } from "./online-consultation-secrets";
+import { createChimeMeetingsFromEnvironment } from "./chime-meetings";
 import { isPaperTranscription } from "./prescription-transcriptions";
 
 export interface OnlineSession {
@@ -13,21 +14,31 @@ export interface OnlineSession {
   revoked: boolean;
   sharedVisitIds: number[];
   sharedDocumentIds: number[];
+  meetingId: string | null;
+  patientJoinRequested: boolean;
+  patientAdmitted: boolean;
+  clinicianStarted: boolean;
+  meetingEnded: boolean;
+  patientAttendeeId: string | null;
+  encryptedPatientJoinToken: string | null;
+  clinicianAttendeeId: string | null;
+  encryptedClinicianJoinToken: string | null;
 }
+type ChimeMeetings = ReturnType<typeof createChimeMeetingsFromEnvironment>;
 export interface OnlineStore {
   providerForUser(userId: string): Promise<Provider | undefined>;
-  connection(providerId: number): Promise<string | undefined>;
-  saveConnection(providerId: number, userId: string, token: string): Promise<void>;
-  disconnect(providerId: number, userId: string): Promise<void>;
-  saveState(hash: string, providerId: number, userId: string): Promise<void>;
-  consumeState(hash: string): Promise<{ providerId: number; userId: string } | undefined>;
   appointment(id: number): Promise<Appointment | undefined>;
   provider(id: number): Promise<Provider | undefined>;
   patient(id: number): Promise<Patient | undefined>;
   session(id: number): Promise<OnlineSession | undefined>;
   sessionByHash(hash: string): Promise<OnlineSession | undefined>;
   createBooking(body: InsertAppointment, session: Omit<OnlineSession, "appointmentId">): Promise<Appointment>;
-  ensureSession(id: number, meetingUrl: string, session: Omit<OnlineSession, "appointmentId">, expected: Pick<Appointment, "patientId" | "providerId">): Promise<OnlineSession>;
+  ensureSession(id: number, meetingId: string, session: Omit<OnlineSession, "appointmentId">, expected: Pick<Appointment, "patientId" | "providerId">): Promise<OnlineSession>;
+  requestPatientJoin(id: number): Promise<void>;
+  admitPatient(id: number, userId: string): Promise<void>;
+  markClinicianStarted(id: number): Promise<OnlineSession>;
+  saveAttendee(id: number, role: "patient" | "clinician", attendeeId: string, encryptedJoinToken: string): Promise<{ attendeeId: string; encryptedJoinToken: string }>;
+  endMeeting(id: number): Promise<void>;
   share(id: number, visitIds: number[], documentIds: number[], userId: string): Promise<void>;
   revoke(id: number, userId: string): Promise<void>;
   visits(patientId: number): Promise<VisitHistory[]>;
@@ -38,7 +49,12 @@ export interface OnlineStore {
 
 function newSession(): Omit<OnlineSession, "appointmentId"> {
   const token = crypto.randomBytes(32).toString("base64url");
-  return { tokenHash: onlineTokenHash(token), encryptedToken: sealOnlineSecret(token), revoked: false, sharedVisitIds: [], sharedDocumentIds: [] };
+  return {
+    tokenHash: onlineTokenHash(token), encryptedToken: sealOnlineSecret(token), revoked: false,
+    sharedVisitIds: [], sharedDocumentIds: [], meetingId: null, patientJoinRequested: false,
+    patientAdmitted: false, clinicianStarted: false, meetingEnded: false, patientAttendeeId: null,
+    encryptedPatientJoinToken: null, clinicianAttendeeId: null, encryptedClinicianJoinToken: null,
+  };
 }
 export function consultationExpiry(date: string): number {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new OnlineConsultationError(400, "Invalid appointment date.");
@@ -79,8 +95,11 @@ export function sharedPrescription(visit: VisitHistory) {
 function shareUrl(session: OnlineSession) {
   return `${onlineConfig().origin}/consultation#${openOnlineSecret(session.encryptedToken)}`;
 }
+function legacyMeetingUrl(value: string | null | undefined): string | null {
+  return value && /^https:\/\/meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(value) ? value : null;
+}
 
-export function createOnlineConsultations(store: OnlineStore, createMeeting = createGoogleMeeting) {
+export function createOnlineConsultations(store: OnlineStore, getChimeMeetings: () => ChimeMeetings = createChimeMeetingsFromEnvironment) {
   return {
     async createBooking(body: InsertAppointment) {
       if (!body.providerId || !body.patientId) throw new OnlineConsultationError(400, "Online appointments require a patient and doctor.");
@@ -89,10 +108,15 @@ export function createOnlineConsultations(store: OnlineStore, createMeeting = cr
       if (!await store.patient(body.patientId)) throw new OnlineConsultationError(404, "Patient not found.");
       const expiry = consultationExpiry(body.date);
       if (expiry <= Date.now()) throw new OnlineConsultationError(400, "This appointment date is too old for an online consultation.");
-      const connection = await store.connection(body.providerId);
-      if (!connection) throw new OnlineConsultationError(409, "This doctor must connect Google Meet in Profile & Settings before an online appointment can be booked.");
-      const meeting = await createMeeting(connection);
-      return store.createBooking({ ...body, telemedicineLink: meeting }, newSession());
+      const meetings = getChimeMeetings();
+      const meeting = await meetings.createMeeting(crypto.randomUUID());
+      const meetingId = meeting.MeetingId;
+      try {
+        return await store.createBooking({ ...body, telemedicineLink: null }, { ...newSession(), meetingId });
+      } catch (error) {
+        await meetings.deleteMeeting(meetingId);
+        throw error;
+      }
     },
     async ensureSession(id: number) {
       const appointment = await store.appointment(id);
@@ -102,15 +126,65 @@ export function createOnlineConsultations(store: OnlineStore, createMeeting = cr
       const existing = await store.session(id);
       if (existing) {
         if (!consultationAvailable(appointment, existing)) throw new OnlineConsultationError(410, "This consultation link has been revoked or is unavailable.");
-        return { appointment, session: existing };
+        if (existing.meetingId && !existing.meetingEnded) return { appointment, session: existing };
       }
-      const connection = await store.connection(appointment.providerId);
-      if (!connection) throw new OnlineConsultationError(409, "The doctor must connect Google Meet in Profile & Settings.");
-      const meeting = await createMeeting(connection);
-      const session = await store.ensureSession(id, meeting, newSession(), appointment);
+      const meetings = getChimeMeetings();
+      const meeting = await meetings.createMeeting(crypto.randomUUID());
+      const meetingId = meeting.MeetingId;
+      let session: OnlineSession;
+      try {
+        session = await store.ensureSession(id, meetingId, newSession(), appointment);
+      } catch (error) {
+        await meetings.deleteMeeting(meetingId);
+        throw error;
+      }
+      if (session.meetingId !== meetingId) await meetings.deleteMeeting(meetingId);
       const updated = await store.appointment(id);
       if (!updated) throw new OnlineConsultationError(404, "Appointment not found.");
       return { appointment: updated, session };
+    },
+    async startClinicianCall(id: number) {
+      const { session } = await this.ensureSession(id);
+      if (!session.clinicianStarted) await store.markClinicianStarted(id);
+      return this.clinicianJoin(id);
+    },
+    async clinicianJoin(id: number) {
+      const { session } = await this.ensureSession(id);
+      if (session.meetingEnded || !session.clinicianStarted || !session.meetingId) throw new OnlineConsultationError(409, "Start the consultation before joining.");
+      return this.join(session, "clinician");
+    },
+    async admitPatient(id: number, userId: string) {
+      await store.admitPatient(id, userId);
+    },
+    async patientJoin(token: string) {
+      const { session } = await this.patientSession(token);
+      if (!session.clinicianStarted || !session.patientAdmitted || session.meetingEnded || !session.meetingId) {
+        throw new OnlineConsultationError(409, "Your doctor has not admitted you to the call yet.");
+      }
+      return this.join(session, "patient");
+    },
+    async requestPatientJoin(token: string) {
+      const { appointment, session } = await this.patientSession(token);
+      if (session.meetingEnded) throw new OnlineConsultationError(410, "This consultation call has ended.");
+      if (!session.patientJoinRequested) await store.requestPatientJoin(appointment.id);
+      return { requested: true };
+    },
+    async endMeeting(id: number) {
+      const session = await store.session(id);
+      if (!session?.meetingId) throw new OnlineConsultationError(404, "No active Chime meeting.");
+      if (session.meetingEnded) return;
+      try {
+        await getChimeMeetings().deleteMeeting(session.meetingId);
+      } catch (error) {
+        if (!(error instanceof Error && error.name === "NotFoundException")) throw error;
+      }
+      await store.endMeeting(id);
+    },
+    async revokeSession(id: number, userId: string) {
+      const session = await store.session(id);
+      if (!session) throw new OnlineConsultationError(404, "Consultation page not found.");
+      await store.revoke(id, userId);
+      if (session.meetingId && !session.meetingEnded) await this.endMeeting(id);
     },
     async patientSession(token: string) {
       if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new OnlineConsultationError(404, "Consultation link not found.");
@@ -120,17 +194,46 @@ export function createOnlineConsultations(store: OnlineStore, createMeeting = cr
       if (!consultationAvailable(appointment, session)) throw new OnlineConsultationError(410, "This consultation link has expired, been revoked, or the appointment was cancelled.");
       return { session, appointment };
     },
+    async join(session: OnlineSession, role: "patient" | "clinician") {
+      const meetings = getChimeMeetings();
+      const meeting = await meetings.getMeeting(session.meetingId!);
+      const attendeeId = role === "patient" ? session.patientAttendeeId : session.clinicianAttendeeId;
+      const encryptedJoinToken = role === "patient" ? session.encryptedPatientJoinToken : session.encryptedClinicianJoinToken;
+      if (attendeeId && encryptedJoinToken) {
+        const saved = await store.saveAttendee(session.appointmentId, role, attendeeId, encryptedJoinToken);
+        return { meeting, attendee: { AttendeeId: saved.attendeeId, JoinToken: openOnlineSecret(saved.encryptedJoinToken) } };
+      }
+      const created = await meetings.createAttendee(session.meetingId!, crypto.randomUUID());
+      let saved: { attendeeId: string; encryptedJoinToken: string };
+      try {
+        saved = await store.saveAttendee(session.appointmentId, role, created.AttendeeId!, sealOnlineSecret(created.JoinToken!));
+      } catch (error) {
+        try {
+          await meetings.deleteAttendee(session.meetingId!, created.AttendeeId!);
+        } catch (cleanupError) {
+          console.error("[online-consultations] Could not discard an unattached Chime attendee:", cleanupError instanceof Error ? cleanupError.name : "Unknown error");
+        }
+        throw error;
+      }
+      if (saved.attendeeId !== created.AttendeeId) await meetings.deleteAttendee(session.meetingId!, created.AttendeeId!);
+      return { meeting, attendee: { AttendeeId: saved.attendeeId, JoinToken: openOnlineSecret(saved.encryptedJoinToken) } };
+    },
   };
 }
 
-export function registerOnlineConsultationRoutes(app: Express, store: OnlineStore, authenticate: (req: Request, res: Response) => Promise<AccessActor | null>) {
-  const service = createOnlineConsultations(store);
+export function registerOnlineConsultationRoutes(
+  app: Express,
+  store: OnlineStore,
+  authenticate: (req: Request, res: Response) => Promise<AccessActor | null>,
+  getChimeMeetings: () => ChimeMeetings = createChimeMeetingsFromEnvironment,
+) {
+  const service = createOnlineConsultations(store, getChimeMeetings);
   const handle = (work: (req: Request, res: Response) => Promise<unknown>) => async (req: Request, res: Response) => {
     res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" });
     try { await work(req, res); } catch (error) {
       if (res.headersSent) return;
       if (!(error instanceof OnlineConsultationError)) console.error("[online-consultations] Request failed:", error instanceof Error ? error.name : "Unknown error");
-      res.status(error instanceof OnlineConsultationError ? error.status : 502).json({ error: error instanceof OnlineConsultationError ? error.message : "Online consultation service failed. Check the Google account connection or retry." });
+      res.status(error instanceof OnlineConsultationError ? error.status : 502).json({ error: error instanceof OnlineConsultationError ? error.message : "AWS Chime could not complete this consultation action. Check the AWS task role and Chime region configuration, then retry." });
     }
   };
   async function staff(req: Request, res: Response, doctorOnly = false) {
@@ -161,39 +264,6 @@ export function registerOnlineConsultationRoutes(app: Express, store: OnlineStor
     if (actor.role !== "owner" && provider?.id !== appointment.providerId) throw new OnlineConsultationError(403, "Only this appointment's doctor may share its clinical records.");
     return { actor, appointment };
   }
-  app.get("/api/online/google/status", handle(async (req, res) => {
-    const current = await doctor(req, res);
-    if (!current) return;
-    let configured = true;
-    try { onlineConfig(); } catch (error) { if (!(error instanceof OnlineConsultationError)) throw error; configured = false; }
-    res.json({ configured, connected: !!await store.connection(current.provider.id), providerName: current.provider.name });
-  }));
-  app.post("/api/online/google/connect", handle(async (req, res) => {
-    const current = await doctor(req, res);
-    if (!current) return;
-    const state = crypto.randomBytes(32).toString("base64url");
-    const url = googleAuthorizationUrl(state);
-    await store.saveState(onlineTokenHash(state), current.provider.id, current.actor.userId);
-    res.cookie("saivie_google_state", state, { httpOnly: true, secure: true, sameSite: "lax", maxAge: 600000, path: "/api/online/google/callback" });
-    res.json({ url });
-  }));
-  app.get("/api/online/google/callback", handle(async (req, res) => {
-    const state = typeof req.query.state === "string" ? req.query.state : "";
-    const cookie = req.headers.cookie?.split(";").map((part) => part.trim()).find((part) => part.startsWith("saivie_google_state="))?.slice("saivie_google_state=".length);
-    if (!/^[A-Za-z0-9_-]{43}$/.test(state) || cookie !== state) throw new OnlineConsultationError(400, "Google connection verification failed. Start again from doctor settings.");
-    const saved = await store.consumeState(onlineTokenHash(state));
-    res.clearCookie("saivie_google_state", { path: "/api/online/google/callback", secure: true, httpOnly: true, sameSite: "lax" });
-    if (!saved) throw new OnlineConsultationError(400, "Google connection request expired. Start again.");
-    if (typeof req.query.code !== "string" || req.query.error) throw new OnlineConsultationError(400, "Google account connection was not approved.");
-    await store.saveConnection(saved.providerId, saved.userId, await exchangeGoogleCode(req.query.code));
-    res.redirect(`${onlineConfig().origin}/clinician?googleMeet=connected`);
-  }));
-  app.delete("/api/online/google/connection", handle(async (req, res) => {
-    const current = await doctor(req, res);
-    if (!current) return;
-    await store.disconnect(current.provider.id, current.actor.userId);
-    res.json({ disconnected: true });
-  }));
   app.get("/api/appointments/:id/online-session", handle(async (req, res) => {
     if (!await staff(req, res)) return;
     const id = safeId(req.params.id);
@@ -201,7 +271,39 @@ export function registerOnlineConsultationRoutes(app: Express, store: OnlineStor
     const session = await store.session(id);
     if (!appointment || !session) throw new OnlineConsultationError(404, "No patient consultation page has been created for this appointment.");
     if (!consultationAvailable(appointment, session)) throw new OnlineConsultationError(410, "Consultation page is unavailable.");
-    res.json({ patientUrl: shareUrl(session), meetingUrl: appointment.telemedicineLink, expiresAt: new Date(consultationExpiry(appointment.date)).toISOString() });
+    res.json({
+      patientUrl: shareUrl(session),
+      expiresAt: new Date(consultationExpiry(appointment.date)).toISOString(),
+      call: {
+        meetingReady: !!session.meetingId && !session.meetingEnded,
+        patientJoinRequested: session.patientJoinRequested,
+        patientAdmitted: session.patientAdmitted,
+        clinicianStarted: session.clinicianStarted,
+        meetingEnded: session.meetingEnded,
+      },
+    });
+  }));
+  app.post("/api/appointments/:id/online-call/start", handle(async (req, res) => {
+    const current = await ownerOfAppointment(req, res);
+    if (!current) return;
+    res.json(await service.startClinicianCall(current.appointment.id));
+  }));
+  app.post("/api/appointments/:id/online-call/join", handle(async (req, res) => {
+    const current = await ownerOfAppointment(req, res);
+    if (!current) return;
+    res.json(await service.clinicianJoin(current.appointment.id));
+  }));
+  app.post("/api/appointments/:id/online-call/admit", handle(async (req, res) => {
+    const current = await ownerOfAppointment(req, res);
+    if (!current) return;
+    await service.admitPatient(current.appointment.id, current.actor.userId);
+    res.json({ admitted: true });
+  }));
+  app.post("/api/appointments/:id/online-call/end", handle(async (req, res) => {
+    const current = await ownerOfAppointment(req, res);
+    if (!current) return;
+    await service.endMeeting(current.appointment.id);
+    res.json({ ended: true });
   }));
   app.get("/api/appointments/:id/online-sharing", handle(async (req, res) => {
     const current = await ownerOfAppointment(req, res);
@@ -227,19 +329,30 @@ export function registerOnlineConsultationRoutes(app: Express, store: OnlineStor
   app.delete("/api/appointments/:id/online-session", handle(async (req, res) => {
     const current = await ownerOfAppointment(req, res);
     if (!current) return;
-    await store.revoke(current.appointment.id, current.actor.userId);
+    await service.revokeSession(current.appointment.id, current.actor.userId);
     res.json({ revoked: true });
   }));
   const limiter = rateLimit({ windowMs: 60000, limit: 60, standardHeaders: "draft-8", legacyHeaders: false });
   app.get("/api/online/patient", limiter, handle(async (req, res) => {
     const { session, appointment } = await service.patientSession(String(req.headers["x-consultation-token"] || ""));
     const [provider, visits, documents] = await Promise.all([appointment.providerId ? store.provider(appointment.providerId) : undefined, store.visits(appointment.patientId!), store.documents(appointment.patientId!)]);
-    res.json({ appointment: { date: appointment.date, time: appointment.time, duration: appointment.duration, status: appointment.status, meetingUrl: appointment.telemedicineLink },
+    res.json({ appointment: { date: appointment.date, time: appointment.time, duration: appointment.duration, status: appointment.status },
       doctor: { name: provider?.name || "Doctor", specialty: provider?.specialty || "", clinicName: provider?.clinicName || "Saivie" },
       expiresAt: new Date(consultationExpiry(appointment.date)).toISOString(),
+      legacyMeetingUrl: session.meetingId ? null : legacyMeetingUrl(appointment.telemedicineLink),
+      call: { meetingReady: !!session.meetingId && !session.meetingEnded, patientJoinRequested: session.patientJoinRequested, patientAdmitted: session.patientAdmitted, clinicianStarted: session.clinicianStarted, meetingEnded: session.meetingEnded },
       prescriptions: visits.filter((visit) => visitBelongsToOnlineAppointment(visit, appointment.id) && session.sharedVisitIds.includes(visit.id)).map(sharedPrescription),
       reports: documents.filter((doc) => session.sharedDocumentIds.includes(doc.id)).map((doc) => ({ id: doc.id, name: doc.name, date: doc.date, description: doc.description, hasFile: typeof record(doc.metadata).patientDocumentId === "number" })),
     });
+  }));
+  app.post("/api/online/patient/request-join", limiter, handle(async (req, res) => {
+    const token = String(req.headers["x-consultation-token"] || "");
+    const result = await service.requestPatientJoin(token);
+    res.json(result);
+  }));
+  app.post("/api/online/patient/join", limiter, handle(async (req, res) => {
+    const result = await service.patientJoin(String(req.headers["x-consultation-token"] || ""));
+    res.json(result);
   }));
   app.get("/api/online/patient/reports/:id/file", limiter, handle(async (req, res) => {
     const { session, appointment } = await service.patientSession(String(req.headers["x-consultation-token"] || ""));

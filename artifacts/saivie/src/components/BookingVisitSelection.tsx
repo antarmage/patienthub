@@ -36,7 +36,7 @@ export function BookingVisitSelection({ mode, onModeChange, reason, onReasonChan
                     {mode === option.value && <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 fill-[#2d6a5f] text-white" />}
                 </button>)}
             </div>
-            {mode === "telemedicine" && <p className="text-xs text-[#52645e]">Uses the selected doctor's connected Google Meet account. After booking, check the confirmation for the private patient link and WhatsApp delivery status.</p>}
+            {mode === "telemedicine" && <p className="text-xs text-[#52645e]">Uses Amazon Chime for an in-app call. After booking, share the private patient page link and check the WhatsApp delivery status.</p>}
             {mode === "home-visit" && <p className="text-xs text-amber-800">Confirm the patient's address and home-visit availability with the clinic. Additional charges may apply.</p>}
         </section>
         <section className="space-y-2" aria-label="Reason for visit">

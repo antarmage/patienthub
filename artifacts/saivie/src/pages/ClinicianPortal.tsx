@@ -20,7 +20,6 @@ import { useToast } from "@/hooks/use-toast";
 import { VaccinationScheduleSettings } from "@/components/VaccinationScheduleSettings";
 import { PregnancyInvestigationSopSettings } from "@/components/PregnancyInvestigationSopSettings";
 import { ReceptionAccessSettings } from "@/components/ReceptionAccessSettings";
-import { GoogleMeetSettings } from "@/components/GoogleMeetSettings";
 import { PortalNavigation } from "@/components/PortalNavigation";
 import ProgramManager from "@/components/ProgramManager";
 import { OnlineConsultationActions } from "@/components/OnlineConsultationActions";
@@ -508,7 +507,7 @@ export default function ClinicianPortal() {
   const [selectedTrailVisitId, setSelectedTrailVisitId] = useState<number | string | null>(null);
   const [pregnancyProfileOpen, setPregnancyProfileOpen] = useState(false);
   const [pregnancyVitalsOpen, setPregnancyVitalsOpen] = useState(false);
-  const [activeSettingsTab, setActiveSettingsTab] = useState(() => new URLSearchParams(window.location.search).get("googleMeet") === "connected" ? "google-meet" : "profile");
+  const [activeSettingsTab, setActiveSettingsTab] = useState("profile");
   const [patientDetailTab, setPatientDetailTab] = useState<PatientDetailTab>(initialLocation.tab);
   const isPatientOverview = patientDetailTab !== 'postop' && patientDetailTab !== 'genome';
   const [consultationStep, setConsultationStep] = useState<ConsultationStep>(initialLocation.step);
@@ -4441,8 +4440,8 @@ export default function ClinicianPortal() {
                             <Button variant="ghost" className={`w-full justify-start ${activeSettingsTab === 'reception-access' ? 'bg-saivie-sage text-saivie-plum' : 'text-saivie-plum'}`} onClick={() => setActiveSettingsTab('reception-access')} data-testid="button-reception-access-settings">
                                <Users className="w-4 h-4 mr-3" /> Receptionist permissions
                             </Button>
-                            <Button variant="ghost" className={`w-full justify-start ${activeSettingsTab === 'google-meet' ? 'bg-saivie-sage text-saivie-plum' : 'text-saivie-plum'}`} onClick={() => setActiveSettingsTab('google-meet')}>
-                               <Video className="w-4 h-4 mr-3" /> Google Meet
+                            <Button variant="ghost" className={`w-full justify-start ${activeSettingsTab === 'video-calls' ? 'bg-saivie-sage text-saivie-plum' : 'text-saivie-plum'}`} onClick={() => setActiveSettingsTab('video-calls')}>
+                               <Video className="w-4 h-4 mr-3" /> Video consultations
                             </Button>
                             <Button variant="ghost" className="w-full justify-start text-saivie-plum hover:text-saivie-plum">
                                <Settings className="w-4 h-4 mr-3" /> System Preferences
@@ -4454,7 +4453,14 @@ export default function ClinicianPortal() {
                    {/* Settings Content */}
                    <div className="md:col-span-2 space-y-6">
                       {activeSettingsTab === 'reception-access' && <ReceptionAccessSettings />}
-                      {activeSettingsTab === 'google-meet' && <GoogleMeetSettings />}
+                      {activeSettingsTab === 'video-calls' && (
+                        <Card className="shadow-sm border-saivie-border">
+                          <CardHeader>
+                            <CardTitle className="text-base font-bold text-saivie-plum">Amazon Chime video consultations</CardTitle>
+                            <p className="text-sm text-muted-foreground">Calls run inside Saivie. No personal video account is required. Start the call from an appointment and admit the patient after they request to join.</p>
+                          </CardHeader>
+                        </Card>
+                      )}
                       
                       {activeSettingsTab === 'profile' && (
                           <>

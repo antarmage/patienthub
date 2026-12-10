@@ -58,7 +58,6 @@ import { patientGreetingName, cycleSubtitle } from "@/lib/patientGreeting";
 import { patientMedicationCategory, patientMedicationNeedsReview, patientMedicationNote } from "@/lib/patientMedicationDisplay";
 import { nextAppointment } from "@/lib/patientAppointments";
 import { bookingVisitModeLabel } from "@/lib/bookingVisit";
-import { validMeetUrl } from "@/lib/onlineConsultation";
 import PatientPrograms, { type PatientClinician } from "@/components/PatientPrograms";
 import PatientTodayDashboard from "@/components/PatientTodayDashboard";
 import PatientPeriodPrompt from "@/components/PatientPeriodPrompt";

@@ -9,8 +9,7 @@ export function readClinicianNavigation(search: string) {
   const params = new URLSearchParams(search);
   const tab = detailTabs.find((value) => value === params.get("tab")) ?? "summary";
   const step = consultationSteps.find((value) => value === params.get("step")) ?? "reason";
-  const view = params.get("googleMeet") === "connected" ? "settings"
-    : params.get("patientId") ? "patient_detail"
+  const view = params.get("patientId") ? "patient_detail"
     : views.find((value) => value !== "patient_detail" && value === params.get("view")) ?? "dashboard";
   return { tab, step, view };
 }

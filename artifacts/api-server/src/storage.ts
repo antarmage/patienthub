@@ -416,7 +416,10 @@ export class DatabaseStorage implements IStorage {
         await tx.execute(sql`DELETE FROM onboarding_links WHERE appointment_id = ${id}`);
       }
       if (["cancelled", "canceled", "no-show"].includes(String(data.status).toLowerCase()) || data.visitMode && data.visitMode !== "telemedicine") {
-        await tx.execute(sql`UPDATE online_consultations SET revoked = true, updated_at = now() WHERE appointment_id = ${id}`);
+        await tx.execute(sql`UPDATE online_consultations SET revoked = true, meeting_ended = true,
+          clinician_started = false, patient_admitted = false, patient_attendee_id = NULL,
+          encrypted_patient_join_token = NULL, clinician_attendee_id = NULL,
+          encrypted_clinician_join_token = NULL, updated_at = now() WHERE appointment_id = ${id}`);
       }
       return updated;
     });

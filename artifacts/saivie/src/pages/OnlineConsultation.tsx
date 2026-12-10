@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Clock, FileText, LockKeyhole, Video, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { loadPatientConsultation } from "@/lib/onlineConsultation";
+import { joinPatientCall, loadPatientConsultation, requestPatientJoin, type ChimeJoinCredentials } from "@/lib/onlineConsultation";
 import { useToast } from "@/hooks/use-toast";
+
+const ChimeCall = lazy(() => import("@/components/ChimeCall").then((module) => ({ default: module.ChimeCall })));
 
 export default function OnlineConsultation() {
   const [access, setAccess] = useState(() => ({ token: window.location.hash.slice(1), version: 0 }));
@@ -14,11 +16,24 @@ export default function OnlineConsultation() {
   }, []);
   const token = access.token;
   const [downloading, setDownloading] = useState<number | null>(null);
+  const [callCredentials, setCallCredentials] = useState<ChimeJoinCredentials | null>(null);
+  useEffect(() => setCallCredentials(null), [token]);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const page = useQuery({
     queryKey: ["private-online-consultation", access.version],
     queryFn: ({ signal }) => loadPatientConsultation(token, signal),
-    gcTime: 0, staleTime: 0, retry: false, refetchInterval: 30000,
+    gcTime: 0, staleTime: 0, retry: false, refetchInterval: 5000,
+  });
+  const requestJoin = useMutation({
+    mutationFn: () => requestPatientJoin(token),
+    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["private-online-consultation", access.version] }); },
+    onError: (error: Error) => toast({ title: "Join request failed", description: error.message, variant: "destructive" }),
+  });
+  const joinCall = useMutation({
+    mutationFn: () => joinPatientCall(token),
+    onSuccess: setCallCredentials,
+    onError: (error: Error) => toast({ title: "Could not join call", description: error.message, variant: "destructive" }),
   });
   async function download(id: number) {
     setDownloading(id);
@@ -44,9 +59,22 @@ export default function OnlineConsultation() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section className="flex min-h-80 flex-col items-center justify-center rounded-3xl bg-[#243c36] p-8 text-center text-white">
             <span className="mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-white/10"><Video className="h-9 w-9" /></span>
-            <h2 className="font-serif text-2xl">Meet your doctor online</h2><p className="my-4 max-w-md text-sm text-white/80">Your call opens securely in Google Meet in a new tab. Keep this page open for your clinic's shared prescriptions and reports.</p>
-            <Button asChild className="rounded-full bg-white text-saivie-teal hover:bg-white/90"><a href={data.appointment.meetingUrl!} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Video className="mr-2 h-4 w-4" />Join Google Meet<ExternalLink className="ml-2 h-3 w-3" /></a></Button>
-            <p className="mt-4 text-xs text-white/60">{data.appointment.status === "completed" ? "This appointment is marked completed. Contact your clinic before rejoining." : "Join at your appointment time. Your doctor may need to admit you."}</p>
+            <h2 className="font-serif text-2xl">Meet your doctor online</h2>
+            <p className="my-4 max-w-md text-sm text-white/80">Your video consultation is private and stays in this page. Keep it open for shared prescriptions and reports.</p>
+            {callCredentials
+              ? <div className="w-full max-w-2xl text-left"><Suspense fallback={<p role="status">Loading video call...</p>}><ChimeCall credentials={callCredentials} onLeave={() => setCallCredentials(null)} /></Suspense></div>
+              : data.legacyMeetingUrl
+                ? <Button asChild className="rounded-full bg-white text-saivie-teal hover:bg-white/90"><a href={data.legacyMeetingUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Video className="mr-2 h-4 w-4" />Join existing Google Meet<ExternalLink className="ml-2 h-3 w-3" /></a></Button>
+                : data.call.meetingEnded
+                  ? <p role="status" className="text-sm text-white/80">This call has ended. Contact your clinic if you need another consultation.</p>
+                  : !data.call.meetingReady
+                    ? <p role="status" className="text-sm text-white/80">Your clinic is preparing this video call. Refresh this page in a moment.</p>
+                  : data.call.patientAdmitted && data.call.clinicianStarted
+                    ? <Button disabled={joinCall.isPending} onClick={() => joinCall.mutate()} className="rounded-full bg-white text-saivie-teal hover:bg-white/90"><Video className="mr-2 h-4 w-4" />{joinCall.isPending ? "Connecting..." : "Join call"}</Button>
+                    : data.call.patientJoinRequested
+                      ? <p role="status" className="text-sm text-white/80">Your request is with the clinic. Your doctor will admit you when the call is ready.</p>
+                      : <Button disabled={requestJoin.isPending} onClick={() => requestJoin.mutate()} className="rounded-full bg-white text-saivie-teal hover:bg-white/90">{requestJoin.isPending ? "Requesting..." : "Request to join"}</Button>}
+            {!data.legacyMeetingUrl && <p className="mt-4 text-xs text-white/60">{data.appointment.status === "completed" ? "This appointment is marked completed. Contact your clinic before rejoining." : "Your doctor must start the call and admit you before you can join."}</p>}
           </section>
           <aside className="space-y-4">
             <section className="break-words rounded-2xl border border-saivie-border bg-white p-5"><p className="text-xs text-muted-foreground">Your doctor</p><h2 className="mt-2 font-serif text-xl">{data.doctor.name}</h2><p className="mt-1 text-sm text-saivie-teal">{data.doctor.specialty}</p><p className="mt-4 text-sm">{data.doctor.clinicName}</p></section>

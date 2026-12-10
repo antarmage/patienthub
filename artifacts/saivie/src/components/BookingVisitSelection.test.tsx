@@ -19,7 +19,8 @@ test("visit picker retains supported modes and explicitly disables unsupported w
     assert.ok(!html.includes('id="appointment-notes"'));
 });
 test("video and home visit explain actual workflows and notes remain visible when populated", () => {
-    assert.ok(render("telemedicine").includes("Google Meet"));
+    assert.ok(render("telemedicine").includes("Amazon Chime"));
+    assert.ok(!render("telemedicine").includes("Google Meet"));
     assert.ok(!render("telemedicine").includes("Jitsi"));
     assert.ok(render("home-visit").includes("Confirm the patient"));
     assert.ok(render("in-clinic", "Needs interpreter").includes("Needs interpreter"));

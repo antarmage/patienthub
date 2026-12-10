@@ -22,7 +22,7 @@ import { resolveInvoiceDate } from "../../../../lib/db/src/invoice-date";
 import { registerReceptionDetailsEditRoutes } from "../reception-details-edit";
 import { registerOnlineConsultationRoutes } from "../online-consultations";
 import { onlineStore } from "../online-consultation-store";
-import { OnlineConsultationError } from "../google-meet";
+import { OnlineConsultationError } from "../online-consultation-secrets";
 import { buildMedicineSuggestions } from "../medicine-suggestions";
 import { checkInIsToday, receptionCompletion, registerClinicalAccess, registrationFields, rescheduledLogistics, type AccessActor } from "../clinical-access";
 import { createNutritionAccessStore, registerNutritionAccess } from "../nutrition-access";
@@ -463,6 +463,10 @@ export async function registerRoutes(
     savePatient: (id, body, actor) => storage.saveReceptionDetailsEdit(id, body, actor),
   });
   const online = registerOnlineConsultationRoutes(app, onlineStore, getAccessActor);
+  async function endOnlineMeetingBeforeRevocation(appointmentId: number) {
+    const session = await onlineStore.session(appointmentId);
+    if (session?.meetingId && !session.meetingEnded) await online.endMeeting(appointmentId);
+  }
   registerOnboardingLinkRoutes(app, onboardingLinkStore, getAccessActor);
   registerReceptionFollowUpRoutes(app, {
     authenticate: getAccessActor,
@@ -909,6 +913,7 @@ export async function registerRoutes(
     if (!patientId) return;
     const appts = await storage.getAppointmentsByPatient(patientId);
     if (!appts.some(a => a.id === id)) return res.status(403).json({ error: "Forbidden" });
+    await endOnlineMeetingBeforeRevocation(id);
     const updated = await storage.updateAppointment(id, { status: "cancelled" });
     if (!updated) return res.status(404).json({ error: "Not found" });
     res.status(204).send();
@@ -1371,7 +1376,17 @@ export async function registerRoutes(
     }
     const surveyRows = appts.length ? await pregnancyVisitStore.surveyStatuses(appts.map((appointment) => appointment.id)) : [];
     const surveys = new Map(surveyRows.map((row) => [row.id, row.completed]));
-    res.json(appts.map((appointment) => ({ ...appointment, surveyCompleted: surveys.get(appointment.id) ?? false })));
+    res.json(await Promise.all(appts.map(async (appointment) => {
+      const session = sid === appointment.patientId && appointment.visitMode === "telemedicine"
+        ? await onlineStore.session(appointment.id)
+        : undefined;
+      return {
+        ...appointment,
+        telemedicineLink: appointment.visitMode === "telemedicine" ? null : appointment.telemedicineLink,
+        ...(session && !session.revoked ? { patientConsultationUrl: online.shareUrl(session) } : {}),
+        surveyCompleted: surveys.get(appointment.id) ?? false,
+      };
+    })));
   });
 
   app.post("/api/appointments", async (req, res) => {
@@ -1383,7 +1398,7 @@ export async function registerRoutes(
       appt = body.visitMode === "telemedicine" ? await online.createBooking(body) : await storage.createAppointment(body);
     } catch (error) {
       if (!(error instanceof OnlineConsultationError)) console.error("[appointment-booking] Creation failed:", error instanceof Error ? error.name : "Unknown error");
-      return res.status(error instanceof OnlineConsultationError ? error.status : body.visitMode === "telemedicine" ? 502 : 500).json({ error: error instanceof OnlineConsultationError ? error.message : body.visitMode === "telemedicine" ? "Could not create the online appointment. Check the doctor's Google Meet connection or retry." : "Could not create the appointment. Please retry." });
+      return res.status(error instanceof OnlineConsultationError ? error.status : body.visitMode === "telemedicine" ? 502 : 500).json({ error: error instanceof OnlineConsultationError ? error.message : body.visitMode === "telemedicine" ? "Could not create the online appointment. Check AWS Chime configuration and retry." : "Could not create the appointment. Please retry." });
     }
     const session = appt.visitMode === "telemedicine" ? await onlineStore.session(appt.id) : undefined;
     const patientConsultationUrl = session ? online.shareUrl(session) : null;
@@ -1422,7 +1437,7 @@ export async function registerRoutes(
       result = await online.ensureSession(id);
     } catch (error) {
       if (!(error instanceof OnlineConsultationError)) console.error("[online-booking] Meeting creation failed:", error instanceof Error ? error.name : "Unknown error");
-      return res.status(error instanceof OnlineConsultationError ? error.status : 502).json({ error: error instanceof OnlineConsultationError ? error.message : "Google Meet creation failed. Reconnect the doctor's Google account and retry." });
+      return res.status(error instanceof OnlineConsultationError ? error.status : 502).json({ error: error instanceof OnlineConsultationError ? error.message : "AWS Chime meeting creation failed. Check the task role and Chime region configuration, then retry." });
     }
     const updated = result.appointment;
     const link = online.shareUrl(result.session);
@@ -1461,7 +1476,7 @@ export async function registerRoutes(
       }
     }
     if (patch.visitMode === "telemedicine" && !onlineSession) {
-      return res.status(409).json({ error: "Create the online consultation page using the appointment's Google Meet action first." });
+      return res.status(409).json({ error: "Create the online consultation page using the appointment's online consultation action first." });
     }
     if (!["clinician", "owner"].includes(res.locals.accessRole)) {
       const existing = (await storage.getAppointments()).find((item) => item.id === id);
@@ -1481,6 +1496,9 @@ export async function registerRoutes(
         }
       }
     }
+    const revokesConsultation = ["cancelled", "canceled", "no-show"].includes(String(patch.status).toLowerCase()) ||
+      (patch.visitMode !== undefined && patch.visitMode !== "telemedicine");
+    if (revokesConsultation && onlineSession) await endOnlineMeetingBeforeRevocation(id);
     const updated = await storage.updateAppointment(id, patch);
     if (!updated) return res.status(404).json({ error: "Appointment not found" });
     res.json(updated);
@@ -1701,6 +1719,7 @@ Use simple, non-clinical language. End with "_Saivie Reproductive Intelligence_"
         }
 
         if (text === "CANCEL" && next) {
+          await endOnlineMeetingBeforeRevocation(next.id);
           await storage.updateAppointment(next.id, { status: "cancelled" });
           pendingBookings.delete(formattedPhone);
           await whatsapp.sendTextMessage(

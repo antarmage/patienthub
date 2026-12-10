@@ -2067,7 +2067,7 @@ function StaffAccountsView() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold text-saivie-plum">Staff Accounts</h2>
-          <p className="text-sm text-saivie-plum mt-0.5">Manage staff names, contact details and doctor account mappings for Google Meet. Name and provider changes appear after signing in again.</p>
+          <p className="text-sm text-saivie-plum mt-0.5">Manage staff names, contact details and doctor account mappings for appointment access and video-call admission. Name and provider changes appear after signing in again.</p>
         </div>
         {authStep === "authenticated" && !isLoading && missing.length > 0 && (
           <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">

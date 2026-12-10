@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Video, Copy } from "lucide-react";
+import { Video, Copy, PhoneOff, UserRoundCheck } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ApiResponseError, receptionRequest } from "@/lib/authenticatedFetch";
-import { validMeetUrl } from "@/lib/onlineConsultation";
+import type { ChimeJoinCredentials } from "@/lib/onlineConsultation";
 import { useToast } from "@/hooks/use-toast";
+
+const ChimeCall = lazy(() => import("@/components/ChimeCall").then((module) => ({ default: module.ChimeCall })));
 
 type Sharing = { revoked: boolean; sharedVisitIds: number[]; sharedDocumentIds: number[]; visits: { id: number; date: string; name: string }[]; documents: { id: number; date: string; name: string }[] };
 
@@ -27,14 +29,48 @@ function SharingForm({ appointmentId, initial }: { appointmentId: number; initia
 
 export function OnlineConsultationActions({ appointmentId, canShare = false, initiallyOpen = false, onClose }: { appointmentId: number; canShare?: boolean; initiallyOpen?: boolean; onClose?: () => void }) {
   const [open, setOpen] = useState(initiallyOpen);
+  const [callCredentials, setCallCredentials] = useState<ChimeJoinCredentials | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const session = useQuery({ queryKey: ["online-session", appointmentId], enabled: open, retry: false, queryFn: () => receptionRequest<{ patientUrl: string; meetingUrl: string; expiresAt: string }>(`/api/appointments/${appointmentId}/online-session`) });
+  const invalidateSession = () => {
+    void queryClient.invalidateQueries({ queryKey: ["online-session", appointmentId] });
+    void queryClient.invalidateQueries({ queryKey: ["/api/appointments"] });
+  };
+  const session = useQuery({
+    queryKey: ["online-session", appointmentId],
+    enabled: open,
+    retry: false,
+    refetchInterval: 5000,
+    queryFn: () => receptionRequest<{
+      patientUrl: string; expiresAt: string;
+      call: { meetingReady: boolean; patientJoinRequested: boolean; patientAdmitted: boolean; clinicianStarted: boolean; meetingEnded: boolean };
+    }>(`/api/appointments/${appointmentId}/online-session`),
+  });
   const sharing = useQuery({ queryKey: ["online-sharing", appointmentId], enabled: open && canShare, retry: false, queryFn: () => receptionRequest<Sharing>(`/api/appointments/${appointmentId}/online-sharing`) });
   const generate = useMutation({
     mutationFn: () => receptionRequest(`/api/appointments/${appointmentId}/telemedicine`, { method: "POST" }),
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["online-session", appointmentId] }); void queryClient.invalidateQueries({ queryKey: ["/api/appointments"] }); void queryClient.invalidateQueries({ queryKey: ["online-sharing", appointmentId] }); },
+    onSuccess: () => { invalidateSession(); void queryClient.invalidateQueries({ queryKey: ["online-sharing", appointmentId] }); },
     onError: (error: Error) => toast({ title: "Meeting creation failed", description: error.message, variant: "destructive" }),
+  });
+  const startCall = useMutation({
+    mutationFn: () => receptionRequest<ChimeJoinCredentials>(`/api/appointments/${appointmentId}/online-call/start`, { method: "POST" }),
+    onSuccess: (credentials) => { setCallCredentials(credentials); invalidateSession(); },
+    onError: (error: Error) => toast({ title: "Could not start call", description: error.message, variant: "destructive" }),
+  });
+  const joinCall = useMutation({
+    mutationFn: () => receptionRequest<ChimeJoinCredentials>(`/api/appointments/${appointmentId}/online-call/join`, { method: "POST" }),
+    onSuccess: setCallCredentials,
+    onError: (error: Error) => toast({ title: "Could not join call", description: error.message, variant: "destructive" }),
+  });
+  const admitPatient = useMutation({
+    mutationFn: () => receptionRequest(`/api/appointments/${appointmentId}/online-call/admit`, { method: "POST" }),
+    onSuccess: invalidateSession,
+    onError: (error: Error) => toast({ title: "Could not admit patient", description: error.message, variant: "destructive" }),
+  });
+  const endCall = useMutation({
+    mutationFn: () => receptionRequest(`/api/appointments/${appointmentId}/online-call/end`, { method: "POST" }),
+    onSuccess: () => { setCallCredentials(null); invalidateSession(); },
+    onError: (error: Error) => toast({ title: "Could not end call", description: error.message, variant: "destructive" }),
   });
   const revoke = useMutation({
     mutationFn: () => receptionRequest(`/api/appointments/${appointmentId}/online-session`, { method: "DELETE" }),
@@ -47,10 +83,18 @@ export function OnlineConsultationActions({ appointmentId, canShare = false, ini
   }
   return <>
     {!initiallyOpen && <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Video className="mr-1 h-4 w-4" />Online consultation</Button>}
-    <Dialog open={open} onOpenChange={(value) => { setOpen(value); if (!value) onClose?.(); }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>Online consultation</DialogTitle><DialogDescription>Google Meet and private patient access for appointment #{appointmentId}.</DialogDescription></DialogHeader>
+    <Dialog open={open} onOpenChange={(value) => { setOpen(value); if (!value) { setCallCredentials(null); onClose?.(); } }}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>Online consultation</DialogTitle><DialogDescription>Amazon Chime video and private patient access for appointment #{appointmentId}.</DialogDescription></DialogHeader>
       {session.isPending && <p role="status">Loading patient link...</p>}
-      {session.isError && <div role="alert" className="space-y-3"><p className="text-sm text-rose-700">{session.error.message}</p>{session.error instanceof ApiResponseError && session.error.status === 404 ? <Button disabled={generate.isPending} onClick={() => generate.mutate()}>{generate.isPending ? "Creating..." : "Create Google Meet & patient page"}</Button> : <Button variant="outline" onClick={() => void session.refetch()}>Retry</Button>}</div>}
-      {session.data && !session.isError && <div className="space-y-3"><p className="text-xs text-muted-foreground">Private link expires {new Date(session.data.expiresAt).toLocaleDateString("en-IN")}. Do not forward it to anyone other than this patient.</p><p className="break-all rounded-lg border p-3 text-xs">{session.data.patientUrl}</p><Button variant="outline" onClick={() => void copy()}><Copy className="mr-1 h-4 w-4" />Copy patient link</Button>{validMeetUrl(session.data.meetingUrl) && <Button asChild><a href={session.data.meetingUrl} target="_blank" rel="noopener noreferrer">Join Google Meet</a></Button>}{canShare && <Button variant="destructive" disabled={revoke.isPending} onClick={() => { if (window.confirm("Revoke this patient link permanently?")) revoke.mutate(); }}>Revoke patient link</Button>}</div>}
+      {session.isError && <div role="alert" className="space-y-3"><p className="text-sm text-rose-700">{session.error.message}</p>{session.error instanceof ApiResponseError && session.error.status === 404 ? <Button disabled={generate.isPending} onClick={() => generate.mutate()}>{generate.isPending ? "Creating..." : "Create Chime meeting & patient page"}</Button> : <Button variant="outline" onClick={() => void session.refetch()}>Retry</Button>}</div>}
+      {session.data && !session.isError && <div className="space-y-3"><p className="text-xs text-muted-foreground">Private link expires {new Date(session.data.expiresAt).toLocaleDateString("en-IN")}. Do not forward it to anyone other than this patient.</p><p className="break-all rounded-lg border p-3 text-xs">{session.data.patientUrl}</p><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => void copy()}><Copy className="mr-1 h-4 w-4" />Copy patient link</Button>
+        {canShare && (session.data.call.meetingEnded || !session.data.call.clinicianStarted
+          ? <Button disabled={startCall.isPending} onClick={() => startCall.mutate()}><Video className="mr-1 h-4 w-4" />{startCall.isPending ? "Starting..." : session.data.call.meetingEnded ? "Start another call" : "Start call"}</Button>
+          : <Button disabled={joinCall.isPending || !!callCredentials} onClick={() => joinCall.mutate()}><Video className="mr-1 h-4 w-4" />{joinCall.isPending ? "Joining..." : "Join call"}</Button>)}
+        {canShare && session.data.call.patientJoinRequested && !session.data.call.patientAdmitted && session.data.call.clinicianStarted && <Button disabled={admitPatient.isPending} onClick={() => admitPatient.mutate()}><UserRoundCheck className="mr-1 h-4 w-4" />{admitPatient.isPending ? "Admitting..." : "Admit patient"}</Button>}
+        {canShare && session.data.call.clinicianStarted && !session.data.call.meetingEnded && <Button variant="destructive" disabled={endCall.isPending} onClick={() => { if (window.confirm("End this Chime call for everyone?")) endCall.mutate(); }}><PhoneOff className="mr-1 h-4 w-4" />{endCall.isPending ? "Ending..." : "End call"}</Button>}
+        {canShare && <Button variant="destructive" disabled={revoke.isPending} onClick={() => { if (window.confirm("Revoke this patient link permanently?")) revoke.mutate(); }}>Revoke patient link</Button>}</div>
+        {callCredentials && <Suspense fallback={<p role="status">Loading video call...</p>}><ChimeCall credentials={callCredentials} onLeave={() => setCallCredentials(null)} /></Suspense>}
+      </div>}
       {canShare && sharing.isPending && <p role="status">Loading sharing options...</p>}
       {canShare && sharing.isError && <p role="alert" className="text-sm text-rose-700">{sharing.error.message}</p>}
       {canShare && sharing.data && <SharingForm key={sharing.data.revoked ? "revoked" : String(appointmentId)} appointmentId={appointmentId} initial={sharing.data} />}

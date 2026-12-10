@@ -134,7 +134,6 @@ export default function NewBooking() {
     const [visitReason, setVisitReason] = useState<BookingVisitReason | "">("");
     const [isSuccess, setIsSuccess] = useState(false);
     const [createdAppointmentId, setCreatedAppointmentId] = useState<number | null>(null);
-    const [createdTelemedicineLink, setCreatedTelemedicineLink] = useState<string | null>(null);
     const [createdPatientConsultationUrl, setCreatedPatientConsultationUrl] = useState<string | null>(null);
     const [notificationStatus, setNotificationStatus] = useState("");
     const [patientReportedLmpWarning, setPatientReportedLmpWarning] = useState<string | null>(null);
@@ -311,7 +310,6 @@ export default function NewBooking() {
             const lmpWarning = typeof data.lmpSaveError === "string" ? data.lmpSaveError : null;
             queryClient.invalidateQueries({ queryKey: ['/api/appointments'] });
             setCreatedAppointmentId(data.id);
-            setCreatedTelemedicineLink("telemedicineLink" in data && typeof data.telemedicineLink === "string" ? data.telemedicineLink : null);
             setCreatedPatientConsultationUrl("patientConsultationUrl" in data && typeof data.patientConsultationUrl === "string" ? data.patientConsultationUrl : null);
             setNotificationStatus("notificationStatus" in data && typeof data.notificationStatus === "string" ? data.notificationStatus : "not-sent");
             setPatientReportedLmpWarning(lmpWarning);
@@ -380,14 +378,14 @@ export default function NewBooking() {
 
                         <CardContent className="p-8 space-y-8">
                             {patientReportedLmpWarning && <p role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">The appointment was saved, but the patient-reported LMP could not be recorded: {patientReportedLmpWarning}. Please record it from reception vitals before consultation.</p>}
-                            {createdTelemedicineLink && (
+                            {createdAppointmentId && visitMode === "telemedicine" && (
                                 <div className="space-y-3 p-5 bg-saivie-surface-muted border border-saivie-border rounded-xl">
                                     <h3 className="text-base font-bold text-saivie-plum flex items-center gap-2">
                                         <Video className="w-5 h-5 text-saivie-teal" />
                                         Private Patient Consultation Page
                                     </h3>
                                     <p className="text-saivie-plum text-sm">
-                                        Google Meet is ready. {notificationStatus === "sent" ? "The patient page link was submitted to WhatsApp for delivery." : "Share the patient page link manually; WhatsApp delivery was not confirmed."} The private page expires 30 days after the appointment.
+                                        Amazon Chime is ready. {notificationStatus === "sent" ? "The private patient page link was submitted to WhatsApp for delivery." : "Share the private patient page link manually; WhatsApp delivery was not confirmed."} The page expires 30 days after the appointment.
                                     </p>
                                     <div className="flex gap-2 items-center bg-saivie-ivory rounded-lg border border-saivie-border p-3">
                                         <code className="flex-1 text-xs font-mono text-saivie-teal break-all select-all">{createdPatientConsultationUrl || "Patient page link unavailable. Open online consultation below."}</code>
@@ -398,9 +396,6 @@ export default function NewBooking() {
                                             <Copy className="w-3 h-3 mr-1" /> Copy
                                         </Button>
                                     </div>
-                                    <Button size="sm" variant="outline" className="w-full border-saivie-border text-saivie-teal" onClick={() => window.open(createdTelemedicineLink, '_blank')}>
-                                        <ExternalLink className="w-3 h-3 mr-2" /> Join Google Meet
-                                    </Button>
                                     {createdAppointmentId && <OnlineConsultationActions appointmentId={createdAppointmentId} />}
                                 </div>
                             )}

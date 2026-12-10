@@ -116,18 +116,6 @@ export async function ensureSchema(): Promise<void> {
         END IF;
       END $online_provider$;
       CREATE UNIQUE INDEX IF NOT EXISTS users_provider_id_idx ON users(provider_id) WHERE provider_id IS NOT NULL;
-      CREATE TABLE IF NOT EXISTS google_meet_connections (
-        provider_id integer PRIMARY KEY REFERENCES providers(id),
-        user_id varchar NOT NULL REFERENCES users(id),
-        encrypted_refresh_token text NOT NULL,
-        updated_at timestamptz NOT NULL DEFAULT now()
-      );
-      CREATE TABLE IF NOT EXISTS google_meet_oauth_states (
-        state_hash text PRIMARY KEY,
-        provider_id integer NOT NULL REFERENCES providers(id),
-        user_id varchar NOT NULL REFERENCES users(id),
-        expires_at timestamptz NOT NULL DEFAULT now() + interval '10 minutes'
-      );
       CREATE TABLE IF NOT EXISTS online_consultations (
         appointment_id integer PRIMARY KEY REFERENCES appointments(id),
         token_hash text UNIQUE NOT NULL,
@@ -136,8 +124,26 @@ export async function ensureSchema(): Promise<void> {
         shared_visit_ids integer[] NOT NULL DEFAULT '{}',
         shared_document_ids integer[] NOT NULL DEFAULT '{}',
         updated_by varchar REFERENCES users(id),
-        updated_at timestamptz NOT NULL DEFAULT now()
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        meeting_id text,
+        patient_join_requested boolean NOT NULL DEFAULT false,
+        patient_admitted boolean NOT NULL DEFAULT false,
+        clinician_started boolean NOT NULL DEFAULT false,
+        meeting_ended boolean NOT NULL DEFAULT false,
+        patient_attendee_id text,
+        encrypted_patient_join_token text,
+        clinician_attendee_id text,
+        encrypted_clinician_join_token text
       );
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS meeting_id text;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS patient_join_requested boolean NOT NULL DEFAULT false;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS patient_admitted boolean NOT NULL DEFAULT false;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS clinician_started boolean NOT NULL DEFAULT false;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS meeting_ended boolean NOT NULL DEFAULT false;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS patient_attendee_id text;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS encrypted_patient_join_token text;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS clinician_attendee_id text;
+      ALTER TABLE online_consultations ADD COLUMN IF NOT EXISTS encrypted_clinician_join_token text;
       ALTER TABLE medications ADD COLUMN IF NOT EXISTS duration text;
       ALTER TABLE medications ADD COLUMN IF NOT EXISTS instructions text;
       ALTER TABLE visit_history ADD COLUMN IF NOT EXISTS assessment_details jsonb;

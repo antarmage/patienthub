@@ -48,7 +48,3 @@ test("switching patients and tabs does not retain a previous examination step", 
   });
   assert.equal(search, "patientId=992&tab=summary");
 });
-
-test("Google Meet connection return still opens settings", () => {
-  assert.equal(readClinicianNavigation("googleMeet=connected").view, "settings");
-});

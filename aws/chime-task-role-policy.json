@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SaivieChimeMeetings",
+      "Effect": "Allow",
+      "Action": [
+        "chime:CreateMeeting",
+        "chime:GetMeeting",
+        "chime:DeleteMeeting",
+        "chime:CreateAttendee",
+        "chime:DeleteAttendee"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringEquals": {
+          "aws:RequestedRegion": "ap-south-1"
+        }
+      }
+    }
+  ]
+}

@@ -145,11 +145,6 @@ export default function PregnancyCareDashboard({
                 {upcoming.time ? `${upcoming.time} · ` : ""}{upcoming.visitMode === "telemedicine" ? "Video" : "In person"}
               </p>
               <div className="flex flex-wrap gap-[10px]">
-                {upcoming.visitMode === "telemedicine" && upcoming.telemedicineLink && (
-                  <a href={upcoming.telemedicineLink} target="_blank" rel="noreferrer" className="flex h-11 items-center rounded-full bg-[#2A1220] px-[18px] text-[15px] font-bold text-[#FFF4E6]">
-                    Join
-                  </a>
-                )}
                 <button type="button" onClick={onBook} className="h-11 rounded-full border border-[#D9C3AE] bg-white px-[18px] text-[15px] font-bold">
                   Reschedule
                 </button>
