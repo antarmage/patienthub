@@ -9,7 +9,7 @@ import test from "node:test";
 import { Pool } from "pg";
 import express from "express";
 import type { AccessActor } from "./clinical-access";
-import { ensureReportOcrSchema, extractReportRows, readReportOcr, registerReportOcrOriginalRoute, startReportOcrWorker } from "./report-ocr";
+import { ensureReportOcrSchema, extractReportDate, extractReportRows, readReportOcr, registerReportOcrOriginalRoute, startReportOcrWorker } from "./report-ocr";
 
 const exec = promisify(execFile);
 
@@ -42,6 +42,18 @@ test("suggests numeric laboratory rows without treating demographic lines as res
   }, {
     testName: "Glucose", value: "92", unit: "mg/dL", referenceRange: "", status: "", flag: "",
   }]);
+});
+
+test("reads flags, 10^ units and the collected date from a CBC layout", () => {
+  const text = "Collected: 09-12-2026 09:00\nReported: 09-12-2026 19:36\nHaemoglobin L 11.7 g/dL 12.0 - 15.0\nTotal WBC Count 4.78 10^3/uL 4.0 - 10.0\nMCV 87.0 fL 83 - 101";
+  assert.equal(extractReportDate(text), "2026-12-09");
+  assert.equal(extractReportDate("Collected: 31-02-2026"), "");
+  const rows = extractReportRows(text);
+  assert.deepEqual(rows.map((r) => [r.testName, r.value, r.unit, r.flag, r.referenceRange]), [
+    ["Haemoglobin", "11.7", "g/dL", "L", "12.0 - 15.0"],
+    ["Total WBC Count", "4.78", "10^3/uL", "", "4.0 - 10.0"],
+    ["MCV", "87.0", "fL", "", "83 - 101"],
+  ]);
 });
 
 test("rejects mismatched and unsupported files without running OCR", async () => {
