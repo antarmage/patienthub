@@ -2188,6 +2188,16 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
       ...req.body,
       patientId: id,
     });
+    // Link the result to the current pregnancy so it shows under Last investigations
+    await pool.query(
+      `INSERT INTO pregnancy_episode_records(episode_id, patient_id, lab_result_id)
+       SELECT e.id, e.patient_id, $2 FROM pregnancy_episodes e
+       WHERE e.patient_id = $1 AND e.details->>'status' = 'current'
+         AND ($3::text IS NULL OR coalesce(e.details->>'startDate', e.details->>'lmp') IS NULL
+              OR $3::text >= coalesce(e.details->>'startDate', e.details->>'lmp'))
+       ON CONFLICT DO NOTHING`,
+      [id, result.id, result.date ? String(result.date).slice(0, 10) : null],
+    ).catch(() => {});
     res.status(201).json(result);
     // Auto-trigger risk re-score when new lab result is uploaded
     scorePatient(id).catch(() => {});
@@ -3653,6 +3663,18 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
       if (!patientId) return res.status(400).json({ error: "Invalid ID" });
       const patient = await storage.getPatient(patientId);
       if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      // Link earlier auto-read results to the current pregnancy
+      await pool.query(
+        `INSERT INTO pregnancy_episode_records(episode_id, patient_id, lab_result_id)
+         SELECT e.id, e.patient_id, l.id FROM pregnancy_episodes e
+         JOIN lab_results l ON l.patient_id = e.patient_id AND l.results->>'autoRead' = 'true'
+         WHERE e.patient_id = $1 AND e.details->>'status' = 'current'
+           AND (coalesce(e.details->>'startDate', e.details->>'lmp') IS NULL
+                OR l.date::text >= coalesce(e.details->>'startDate', e.details->>'lmp'))
+         ON CONFLICT DO NOTHING`,
+        [patientId],
+      ).catch(() => {});
 
       if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") {
         if (req.body?.retry === true) {

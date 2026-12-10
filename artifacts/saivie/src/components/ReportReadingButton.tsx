@@ -128,7 +128,11 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
     } catch (error) {
       setErrors([error instanceof Error ? error.message : "Could not read reports."]);
     } finally {
-      if (count) queryClient.invalidateQueries({ queryKey: [`/api/patients/${patientId}/lab-results`] });
+      if (count) {
+        queryClient.invalidateQueries({ queryKey: [`/api/patients/${patientId}/lab-results`] });
+        queryClient.invalidateQueries({ queryKey: ["/api/patients", patientId, "pregnancy-episodes"] });
+        queryClient.invalidateQueries({ queryKey: [`/api/patients/${patientId}/pregnancy-episodes`] });
+      }
       setBusy(false);
     }
   };
