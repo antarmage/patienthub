@@ -299,10 +299,12 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
   assert.match(source, /data-testid="consultation-plan-screen"/);
   assert.match(source, /Assessment &amp; plan/);
   assert.match(source, /Drafted by Copilot\. You decide what stays\./);
-  assert.match(source, /lg:grid-cols-\[minmax\(0,1\.65fr\)_minmax\(0,1fr\)\]/);
+  assert.match(source, /lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,2\.4fr\)\]/);
+  assert.match(source, /lg:grid-cols-3" data-testid="consultation-plan-orders"/);
   assert.match(source, /<IcdDiagnosisEditor/);
   assert.match(diagnosisEditorSource, /aria-label=\{`Certainty for \$\{item\.code\}`\}/);
-  assert.match(diagnosisEditorSource, /diagnosisCertaintyValues\.map/);
+  assert.match(diagnosisEditorSource, /nextDiagnosisCertainty\(entry\.certainty\)/);
+  assert.match(diagnosisEditorSource, /disabled=\{disabled \|\| items\.length >= 4\}/);
   assert.match(source, /aria-label="Tests"[^>]*data-testid="consultation-plan-tests"/);
   assert.match(source, /data-testid="consultation-plan-test-suggestion"/);
   assert.match(source, /data-testid="consultation-plan-follow-up-suggestion"/);
@@ -317,6 +319,8 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
   assert.match(planOrderDialogsSource, /Add investigations/);
   assert.match(planOrderDialogsSource, /Add medicine/);
   assert.match(planOrderDialogsSource, /Add to prescription/);
+  assert.match(planOrderDialogsSource, /Will print as:/);
+  assert.equal((planOrderDialogsSource.match(/bottom-0 top-auto max-h-\[92dvh\]/g) || []).length, 2);
   assert.match(planOrderDialogsSource, /pregnancy \? pregnancyMedicineOptions : \[\]/);
   assert.match(planOrderDialogsSource, /pregnancy && \["400 mcg", "5 mg"\]/);
   assert.match(source, /consultationPlanTestOptions\(\s*careMode/);

@@ -5737,13 +5737,13 @@ export default function ClinicianPortal() {
                             <h2 className="font-serif text-2xl font-semibold text-saivie-plum">Assessment &amp; plan</h2>
                             <p className="text-xs text-saivie-plum">Drafted by Copilot. You decide what stays.</p>
                           </header>
-                          <IcdDiagnosisEditor key={diagnosisKey} items={selectedDiagnoses}
-                            onChange={(items) => setIcdEdits({ key: diagnosisKey, items })}
-                            loading={diagnosisHistoryQuery.isLoading}
-                            error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}
-                            retry={() => { void diagnosisHistoryQuery.refetch(); }} />
-                          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]" data-testid="consultation-plan-orders">
-                            <div className="space-y-3">
+                          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
+                            <IcdDiagnosisEditor key={diagnosisKey} items={selectedDiagnoses}
+                              onChange={(items) => setIcdEdits({ key: diagnosisKey, items })}
+                              loading={diagnosisHistoryQuery.isLoading}
+                              error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}
+                              retry={() => { void diagnosisHistoryQuery.refetch(); }} />
+                            <div className="grid min-w-0 content-start gap-3 lg:grid-cols-3" data-testid="consultation-plan-orders">
                               <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
                                 <div className="flex items-center justify-between gap-2">
                                   <h3 className="text-sm font-semibold text-saivie-plum">Tests</h3>
@@ -5785,8 +5785,6 @@ export default function ClinicianPortal() {
                                 {medicationsQuery.isError && <p role="alert" className="text-[10px] text-rose-700">Could not load current medications. <button type="button" className="underline" onClick={() => void medicationsQuery.refetch()}>Retry</button></p>}
                                 {medicationsQuery.isSuccess && activeContextMedications.length > 0 && <p className="border-t border-saivie-border pt-2 text-[10px] text-saivie-plum"><span className="font-semibold">Active on file:</span> {activeContextMedications.map((medication: { name?: string }) => medication.name).filter(Boolean).join(' · ')}</p>}
                               </section>
-                            </div>
-
                             <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Follow-up and advice" data-testid="consultation-plan-follow-up">
                               <h3 className="text-sm font-semibold text-saivie-plum">Follow-up &amp; advice</h3>
                               {planFollowUpSuggestions.map((suggestion) =>
@@ -5802,6 +5800,7 @@ export default function ClinicianPortal() {
                                 placeholder="Document follow-up, advice, and safety-netting for this visit."
                                 className="min-h-[120px] resize-y border-saivie-border bg-[#FFFBF7] text-xs" data-testid="input-consultation-plan" />
                             </section>
+                            </div>
                           </div>
                           <p className="text-[10px] text-saivie-plum">{consultationPlanItemCount} items in this visit plan · changes are saved with the consultation note.</p>
                           <ConsultationTestDialog

@@ -3,6 +3,11 @@ import { z } from "zod/v4";
 export const icdCodeSchema = z.string().regex(/^[A-Z]\d{2}(?:\.[A-Z0-9]{1,4})?$/, "Invalid WHO ICD-10 code");
 export const diagnosisCertaintyValues = ["confirmed", "probable", "suspected"] as const;
 export const diagnosisCertaintySchema = z.enum(diagnosisCertaintyValues);
+export function nextDiagnosisCertainty(certainty?: DiagnosisCertainty): DiagnosisCertainty {
+  if (certainty === "suspected") return "probable";
+  if (certainty === "probable") return "confirmed";
+  return "suspected";
+}
 export const diagnosisSelectionSchema = z.array(z.object({
   code: icdCodeSchema,
   primary: z.boolean(),
