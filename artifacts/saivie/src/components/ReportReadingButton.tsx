@@ -1,6 +1,6 @@
 import { DateInput } from "@/components/ui/date-input";
 import { authenticatedFetch as fetch } from "@/lib/authenticatedFetch";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Sparkle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,44 @@ interface ReadDocument {
   sourceUrl?: string;
 }
 
+function validDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith("0000-")) return false;
+  const parsed = Date.parse(`${date}T00:00:00Z`);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date;
+}
+
+function OriginalReport({ patientId, doc }: { patientId: number; doc: ReadDocument }) {
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  if (doc.sourceUrl?.startsWith("https://drive.google.com/")) {
+    return <a href={doc.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-saivie-teal underline">Open original report</a>;
+  }
+  const source = doc.id > 0 ? `document/${doc.id}` : `patient-document/${-doc.id}`;
+  const open = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/patients/${patientId}/ocr-original/${source}/file`);
+      if (!response.ok) throw new Error("Could not open the original report.");
+      setUrl(URL.createObjectURL(await response.blob()));
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : "Could not open the original report.");
+    } finally { setLoading(false); }
+  };
+  return <>
+    <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void open()}>{loading ? "Opening..." : "Open original report"}</Button>
+    {error && <p role="alert" className="text-xs text-rose-700">{error}</p>}
+    <Dialog open={!!url} onOpenChange={(open) => { if (!open) setUrl(""); }}>
+      <DialogContent className="flex h-[90vh] max-w-5xl flex-col" aria-describedby={undefined}>
+        <DialogHeader><DialogTitle>Original report</DialogTitle></DialogHeader>
+        {url && <iframe src={url} title="Original report" className="min-h-0 w-full flex-1 border" />}
+      </DialogContent>
+    </Dialog>
+  </>;
+}
+
 export function ReportReadingButton({ patientId }: { patientId: number }) {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState(false);
@@ -46,7 +84,7 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
   const { toast } = useToast();
   const count = documents.reduce((sum, doc) => sum + doc.results.length, 0);
 
-  const read = async () => {
+  const read = async (retry = false) => {
     setOpen(true);
     setReading(true);
     setReviewed(false);
@@ -55,7 +93,7 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
     try {
       const response = await fetch(
         `/api/patients/${patientId}/extract-lab-results`,
-        { method: "POST" },
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ retry }) },
       );
       const data = await response.json();
       if (!response.ok)
@@ -63,12 +101,7 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
       if (data.documents && !Array.isArray(data.documents))
         throw new Error("Invalid report reading response.");
       setDocuments(data.documents || []);
-      setErrors(
-        data.errors ||
-          (data.documents?.length
-            ? []
-            : [data.message || "No readable reports found."]),
-      );
+      setErrors(data.errors?.length ? data.errors : data.documents?.length ? [] : [data.message || "No readable reports found."]);
     } catch (error) {
       setErrors([
         error instanceof Error ? error.message : "Could not read reports.",
@@ -84,7 +117,7 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
       !count ||
       documents.some(
         (doc) =>
-          doc.results.length > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(doc.date),
+          doc.results.length > 0 && !validDate(doc.date),
       )
     )
       return;
@@ -122,9 +155,9 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
       );
       for (const doc of documents) {
         for (const result of doc.results) {
-          if (!result.testName.trim())
+          if (!result.testName.trim() || !result.value.trim())
             throw new Error(
-              "Every result needs a test name. Correct or remove the row.",
+              "Every result needs a test name and value. Correct or remove the row.",
             );
           const resultKey = key(
             result.testName,
@@ -149,7 +182,7 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
                     rawValue: result.value,
                     referenceRange: result.referenceRange,
                     flag: result.flag,
-                    sourceDocumentId: doc.id,
+                    ...(doc.id > 0 ? { sourceDocumentId: doc.id } : { sourcePatientDocumentId: -doc.id }),
                     provider: doc.provider,
                     reviewed: true,
                     rawText: doc.rawText,
@@ -197,7 +230,7 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
         variant="outline"
         size="sm"
         className="h-7 gap-1 text-[11px] text-saivie-teal"
-        onClick={read}
+        onClick={() => void read()}
         disabled={reading || saving}
         data-testid="button-read-reports-investigation"
       >
@@ -215,7 +248,7 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
             <DialogDescription>
               Nothing is saved by reading. Check the original reports, correct
               the fields and confirm before saving. Blank dates must be entered
-              manually.
+              manually. Add any values the reader missed.
             </DialogDescription>
           </DialogHeader>
           {reading && (
@@ -228,21 +261,11 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
               {error}
             </p>
           ))}
+          {errors.length > 0 && !reading && <Button variant="outline" size="sm" disabled={saving} onClick={() => void read(true)}>Retry failed reports</Button>}
           {documents.map((doc) => (
             <section key={doc.id} className="space-y-3 rounded-lg border p-3">
               <h3 className="text-sm font-semibold">{doc.name}</h3>
-              <a
-                href={
-                  doc.sourceUrl?.startsWith("https://drive.google.com/")
-                    ? doc.sourceUrl
-                    : `/api/patients/${patientId}/documents/${doc.id}/file`
-                }
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs text-saivie-teal underline"
-              >
-                Open original report
-              </a>
+              <OriginalReport patientId={patientId} doc={doc} />
               <label className="block text-xs">
                 Report date
                 <DateInput
@@ -350,6 +373,12 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
                   </Button>
                 </div>
               ))}
+              <Button variant="outline" size="sm" disabled={saving} onClick={() => {
+                setReviewed(false);
+                setDocuments((current) => current.map((item) => item.id === doc.id ? {
+                  ...item, results: [...item.results, { testName: "", value: "", unit: "", referenceRange: "", status: "", flag: "" }],
+                } : item));
+              }}>Add result from report</Button>
             </section>
           ))}
           {count > 0 && (
@@ -371,10 +400,11 @@ export function ReportReadingButton({ patientId }: { patientId: number }) {
               saving ||
               !reviewed ||
               count === 0 ||
+              documents.some((doc) => doc.results.some((result) => !result.testName.trim() || !result.value.trim())) ||
               documents.some(
                 (doc) =>
                   doc.results.length > 0 &&
-                  !/^\d{4}-\d{2}-\d{2}$/.test(doc.date),
+                  !validDate(doc.date),
               )
             }
           >

@@ -170,15 +170,27 @@ export async function uploadBufferToS3(
 /**
  * Read an S3 object and return its full content as a Buffer.
  */
-export async function readS3ObjectAsBuffer(s3Key: string): Promise<Buffer> {
+export async function readS3ObjectAsBuffer(s3Key: string, maxBytes?: number): Promise<Buffer> {
   const command = new GetObjectCommand({ Bucket: bucket, Key: s3Key });
   const result = await s3Client.send(command);
   const body = result.Body;
   if (!body) throw new Error(`Empty body for S3 key: ${s3Key}`);
   const readable = body as unknown as Readable;
+  if (maxBytes !== undefined && result.ContentLength !== undefined && result.ContentLength > maxBytes) {
+    readable.destroy();
+    throw new Error("File exceeds the permitted size.");
+  }
   return new Promise<Buffer>((resolve, reject) => {
     const chunks: Buffer[] = [];
-    readable.on("data", (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
+    let size = 0;
+    readable.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (maxBytes !== undefined && size > maxBytes) {
+        readable.destroy(new Error("File exceeds the permitted size."));
+        return;
+      }
+      chunks.push(Buffer.from(chunk));
+    });
     readable.on("end", () => resolve(Buffer.concat(chunks)));
     readable.on("error", reject);
   });

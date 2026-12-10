@@ -5,6 +5,8 @@ import { logger } from "./lib/logger";
 import { ensureSchema, pool } from "./db";
 import { startDailyCycleContentWorker } from "./cycle-content-worker";
 import { synchronizeFollowUpCalls } from "./follow-up-calls";
+import { ensureReportOcrSchema, startReportOcrWorker } from "./report-ocr";
+import { storage } from "./storage";
 
 const rawPort = process.env["PORT"];
 
@@ -23,6 +25,7 @@ if (Number.isNaN(port) || port <= 0) {
 const httpServer = createServer(app);
 
 ensureSchema().then(async () => {
+  if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") await ensureReportOcrSchema(pool);
   await registerRoutes(httpServer, app);
   await registerDeskRoutes(app);
   await registerGenomeRoutes(app);
@@ -37,6 +40,13 @@ ensureSchema().then(async () => {
     logger.info({ port }, "Server listening");
     const stopCycleWorker = startDailyCycleContentWorker(pool);
     httpServer.on("close", stopCycleWorker);
+    if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") {
+      const stopOcrWorker = startReportOcrWorker(pool, {
+        getDocument: async (id, patientId) => (await storage.getDocuments(patientId)).find((doc) => doc.id === id),
+        getPatientDocument: (id) => storage.getPatientDocument(id),
+      });
+      httpServer.on("close", stopOcrWorker);
+    }
   });
 }).catch((err) => {
   logger.error({ err }, "Error starting server");

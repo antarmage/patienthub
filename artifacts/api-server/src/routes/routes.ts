@@ -39,6 +39,7 @@ import { insertPatientSchema, parseCallDate, prescriptionDueDate } from "@worksp
 import { calculateInvoiceQuote } from "../prime-pricing";
 import { registerOcrRoutes, registerPrescriptionReadingRoutes, scanClinicalDocument } from "../replit_integrations/ocr";
 import { OcrError } from "../replit_integrations/ocr/document";
+import { extractReportRows, registerReportOcrOriginalRoute } from "../report-ocr";
 import { registerLocalReportRoutes } from "../local-reports";
 import { createLocalReportStore } from "../local-report-store";
 import { pool } from "../db";
@@ -3636,12 +3637,53 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
     }
   });
 
+  registerReportOcrOriginalRoute(app, {
+    authenticate: getAccessActor,
+    getDocuments: (id) => storage.getDocuments(id),
+    getPatientDocument: (id) => storage.getPatientDocument(id),
+  });
+
   app.post("/api/patients/:id/extract-lab-results", async (req, res) => {
     try {
       const patientId = parseId(req.params.id);
       if (!patientId) return res.status(400).json({ error: "Invalid ID" });
       const patient = await storage.getPatient(patientId);
       if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") {
+        if (req.body?.retry === true) {
+          await pool.query("UPDATE report_ocr_jobs SET state='pending', error=NULL, updated_at=now() WHERE patient_id=$1 AND state='failed'", [patientId]);
+        }
+        const jobs = await pool.query<{
+          document_id: number | null; patient_document_id: number | null; name: string;
+          state: string; raw_text: string | null; error: string | null; report_kind: string;
+          drive_file_id: string | null;
+        }>(`
+          SELECT j.document_id, j.patient_document_id, coalesce(d.name,p.file_name) AS name,
+                 j.state, j.raw_text, j.error,
+                 coalesce(d.type,'') || ' ' || coalesce(d.category,'') || ' ' || coalesce(p.label,'') AS report_kind,
+                 d.metadata->>'driveFileId' AS drive_file_id
+          FROM report_ocr_jobs j
+          LEFT JOIN documents d ON d.id=j.document_id AND d.patient_id=j.patient_id
+          LEFT JOIN patient_documents p ON p.id=j.patient_document_id AND p.patient_id=j.patient_id
+          WHERE j.patient_id=$1 AND (d.id IS NOT NULL OR p.id IS NOT NULL)
+          ORDER BY j.id
+        `, [patientId]);
+        const documents = jobs.rows.filter((job) => job.state === "ready" && job.raw_text).map((job) => ({
+          id: job.document_id ?? -(job.patient_document_id!),
+          name: job.name, date: "", results: job.patient_document_id !== null || /\b(?:lab|blood)\b/i.test(job.report_kind) ? extractReportRows(job.raw_text!) : [], rawText: job.raw_text,
+          warnings: ["Unverified OCR. Check patient identity, report date and every value against the original."],
+          provider: "tesseract",
+          ...(job.patient_document_id ? { sourceUrl: `/api/patients/${patientId}/ocr-original/patient-document/${job.patient_document_id}/file` }
+            : job.drive_file_id ? { sourceUrl: `https://drive.google.com/file/d/${encodeURIComponent(job.drive_file_id)}/view` }
+            : { sourceUrl: `/api/patients/${patientId}/ocr-original/document/${job.document_id}/file` }),
+        }));
+        const errors = jobs.rows.filter((job) => job.state === "failed").map((job) => `${job.name}: ${job.error || "Could not read report."}`);
+        const pending = jobs.rows.filter((job) => job.state === "pending" || job.state === "processing").length;
+        if (pending) errors.push(`${pending} report(s) are waiting to be read. Close and reopen to refresh.`);
+        res.setHeader("Cache-Control", "private, no-store");
+        return res.json({ documents, errors, requiresReview: true, message: jobs.rows.length ? "Reports read for review." : "No report readings are available yet. Try again shortly." });
+      }
 
       const allDocs = await storage.getDocuments(patientId);
       const labDocs = allDocs.filter((d: any) => d.category === 'Lab Report' && d.metadata?.driveFileId);

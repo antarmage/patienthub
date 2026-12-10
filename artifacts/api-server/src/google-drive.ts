@@ -153,13 +153,24 @@ export interface ImportResult {
   }>;
 }
 
-export async function downloadFileAsBuffer(fileId: string): Promise<Buffer> {
+export async function downloadFileAsBuffer(fileId: string, maxBytes?: number): Promise<Buffer> {
   const drive = await getUncachableGoogleDriveClient();
   const res = await drive.files.get(
     { fileId, alt: 'media' },
-    { responseType: 'arraybuffer' }
+    { responseType: 'stream' }
   );
-  return Buffer.from(res.data as ArrayBuffer);
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of res.data) {
+    const bytes = Buffer.from(chunk);
+    size += bytes.length;
+    if (maxBytes !== undefined && size > maxBytes) {
+      res.data.destroy();
+      throw new Error("File exceeds the permitted size.");
+    }
+    chunks.push(bytes);
+  }
+  return Buffer.concat(chunks);
 }
 
 export async function listLabReportFiles(): Promise<DriveFile[]> {
