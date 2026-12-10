@@ -134,6 +134,7 @@ export default function NewBooking() {
     const [visitReason, setVisitReason] = useState<BookingVisitReason | "">("");
     const [isSuccess, setIsSuccess] = useState(false);
     const [createdAppointmentId, setCreatedAppointmentId] = useState<number | null>(null);
+    const [createdSurveyOptional, setCreatedSurveyOptional] = useState(false);
     const [createdPatientConsultationUrl, setCreatedPatientConsultationUrl] = useState<string | null>(null);
     const [notificationStatus, setNotificationStatus] = useState("");
     const [patientReportedLmpWarning, setPatientReportedLmpWarning] = useState<string | null>(null);
@@ -310,6 +311,7 @@ export default function NewBooking() {
             const lmpWarning = typeof data.lmpSaveError === "string" ? data.lmpSaveError : null;
             queryClient.invalidateQueries({ queryKey: ['/api/appointments'] });
             setCreatedAppointmentId(data.id);
+            setCreatedSurveyOptional("surveyOptional" in data && data.surveyOptional === true);
             setCreatedPatientConsultationUrl("patientConsultationUrl" in data && typeof data.patientConsultationUrl === "string" ? data.patientConsultationUrl : null);
             setNotificationStatus("notificationStatus" in data && typeof data.notificationStatus === "string" ? data.notificationStatus : "not-sent");
             setPatientReportedLmpWarning(lmpWarning);
@@ -400,13 +402,16 @@ export default function NewBooking() {
                                 </div>
                             )}
 
-                            <div className="space-y-4">
+                            {createdSurveyOptional ? <details className="space-y-4">
+                                <summary className="cursor-pointer text-sm font-semibold text-saivie-plum">Survey optional for this follow-up</summary>
+                                {createdAppointmentId && <OnboardingLink appointmentId={createdAppointmentId} />}
+                            </details> : <div className="space-y-4">
                                 <h3 className="text-lg font-bold text-saivie-plum flex items-center gap-2">
                                     <Share2 className="w-5 h-5 text-saivie-teal" />
                                     Share Patient Onboarding Link
                                 </h3>
                                 {createdAppointmentId && <OnboardingLink appointmentId={createdAppointmentId} />}
-                            </div>
+                            </div>}
 
                             <div className="grid grid-cols-2 gap-4">
                                 <Button className="h-12 bg-saivie-plum hover:bg-black" onClick={() => setLocation("/staff")}>

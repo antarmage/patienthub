@@ -6,6 +6,46 @@ const LAB_PATTERN = /\b(lab|labs|laboratory|blood\s*(test|work|draw|sample)|path
 
 type AppointmentLike = { surveyType?: string | null; type?: string | null; visitType?: string | null; reason?: string | null };
 
+type FollowUpAppointment = AppointmentLike & {
+  id?: number;
+  patientId?: number | null;
+  date?: string | null;
+  status?: string | null;
+  completedAt?: string | null;
+};
+
+export function isSurveyFollowUp(appointment: FollowUpAppointment): boolean {
+  return surveyKindFor(appointment) === "consultation" &&
+    [appointment.reason?.split("\n")[0], appointment.type, appointment.visitType]
+      .some((value) => /\b(?:follow[\s-]*up|report[\s-]*review)\b/i.test(value || ""));
+}
+
+function day(value: string | null | undefined): number | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value ? parsed / 86400000 : null;
+}
+
+export function isSurveyOptional(appointment: FollowUpAppointment, history: FollowUpAppointment[]): boolean {
+  if (!appointment.patientId || !isSurveyFollowUp(appointment)) return false;
+  const currentDay = day(appointment.date);
+  if (currentDay === null) return false;
+  return history.some((previous) => {
+    if (previous.patientId !== appointment.patientId || previous.id === appointment.id ||
+        surveyKindFor(previous) !== "consultation" ||
+        ![previous.type, previous.visitType].some((value) =>
+          /\b(?:consult(?:ation)?|follow[\s-]*up|report[\s-]*review)\b/i.test(value || "")) ||
+        /^(cancelled|canceled|no[-_ ]show)$/i.test(previous.status || "") ||
+        !(previous.completedAt || /^completed$/i.test(previous.status || ""))) return false;
+    const previousDay = day(previous.date);
+    if (previousDay === null || currentDay - previousDay < 0 || currentDay - previousDay > 15) return false;
+    if (previousDay === currentDay && appointment.completedAt && previous.completedAt) {
+      return previous.completedAt < appointment.completedAt;
+    }
+    return previousDay !== currentDay || !appointment.completedAt;
+  });
+}
+
 // Staff override wins; otherwise lab-only bookings get the short lab survey.
 export function surveyKindFor(appointment: AppointmentLike): SurveyKind {
   if (appointment.surveyType === "lab" || appointment.surveyType === "consultation") return appointment.surveyType;

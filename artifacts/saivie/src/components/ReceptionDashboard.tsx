@@ -37,6 +37,7 @@ import { hpvProtection, hpvSurveyAnswer } from "@/lib/hpvProtection";
 import { surveyKindFor } from "@/lib/labSurvey";
 import { HpvBadge } from "@/components/HpvBadge";
 import { ReceptionSurveyBadge, ReceptionSummaryPrint, ReceptionSurveyLink } from "@/components/ReceptionSurveyActions";
+import { ReceptionReportUpload } from "@/components/ReceptionReportUpload";
 import { TodayAppointmentsEmptyState } from "@/components/TodayAppointmentsEmptyState";
 import { useHpvClinicStatuses } from "@/hooks/use-hpv-protection";
 import type { ReceptionTask } from "@/lib/receptionTasks";
@@ -482,8 +483,8 @@ export function ReceptionDashboard({
                                   <ClipboardCheck className="h-3 w-3" />{surveyKindFor(apt) === "lab" ? "Lab survey filled" : "Survey filled"}
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-saivie-border bg-saivie-ivory px-2 py-0.5 text-[10px] font-medium text-saivie-plum/70" title="Pre-visit survey not submitted for this appointment" data-testid={`flow-survey-${apt.id}`}>
-                                  <ClipboardList className="h-3 w-3" />{surveyKindFor(apt) === "lab" ? "Lab survey pending" : "Survey pending"}
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-saivie-border bg-saivie-ivory px-2 py-0.5 text-[10px] font-medium text-saivie-plum/70" title={apt.surveyOptional ? "Survey is optional for this follow-up" : "Pre-visit survey not submitted for this appointment"} data-testid={`flow-survey-${apt.id}`}>
+                                  <ClipboardList className="h-3 w-3" />{apt.surveyOptional ? "Survey optional" : surveyKindFor(apt) === "lab" ? "Lab survey pending" : "Survey pending"}
                                 </span>
                               ))}
                               <HpvBadge status={hpvStatusFor(apt)} />
@@ -505,6 +506,7 @@ export function ReceptionDashboard({
                       <td className="px-3 py-3">
                         <div className="flex flex-wrap items-center gap-1">
                           {logisticsOnly ? renderReceptionActions(apt, state, "flow") : renderAction(apt, state)}
+                          {state !== "cancelled" && state !== "no-show" && <ReceptionReportUpload key={apt.id} appointment={apt} patientName={apt.patient || patient?.name || "Patient"} />}
                           {state !== "cancelled" && state !== "no-show" && <ReceptionSurveyLink appointment={apt} patientName={apt.patient || patient?.name || "Patient"} />}
                           <ReceptionSummaryPrint appointment={apt} patientName={apt.patient || patient?.name || "Patient"} canPrint={!logisticsOnly || clinicalDetailsVisible} hpvStatus={hpvStatusFor(apt)} />
                         </div>

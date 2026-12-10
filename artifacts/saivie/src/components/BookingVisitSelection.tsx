@@ -55,7 +55,7 @@ export function BookingVisitSelection({ mode, onModeChange, reason, onReasonChan
                 <Button type="button" variant="outline" disabled className="h-10 rounded-full border-[#d2dfd9] bg-white px-4">Send pre-visit survey · unavailable</Button>
                 <Button type="button" variant="outline" aria-expanded={showNote} aria-controls="booking-visit-note" className="h-10 rounded-full border-[#d2dfd9] bg-white px-4 text-[#243b35]" onClick={() => setShowNote((open) => !open)}>{showNote ? "Hide note" : "+ Add a note"}</Button>
             </div>
-            <p className="text-[10px] leading-relaxed text-[#52645e]">Automatic survey sending is not available. After confirming the booking, create and copy a private onboarding link to share manually.</p>
+            <p className="text-[10px] leading-relaxed text-[#52645e]">Automatic survey sending is not available. A private link can be created after booking if needed.</p>
             {showNote && <div id="booking-visit-note" className="space-y-2 pt-2">
                 <Label htmlFor="appointment-notes">Booking note (optional)</Label>
                 <Textarea id="appointment-notes" value={notes} onChange={(event) => onNotesChange(event.target.value)} placeholder="Any specific requirements or patient-reported concerns..." className="min-h-[100px] rounded-xl border-[#d2dfd9] bg-white" />

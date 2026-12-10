@@ -8,7 +8,17 @@ test("reportKind recognises lab and USG documents only", () => {
   assert.equal(reportKind({ type: "Lab Report", category: "blood" }), "Lab");
   assert.equal(reportKind({ type: "lab_report", category: "Lab Report" }), "Lab");
   assert.equal(reportKind({ type: "USG Report", category: "usg" }), "USG");
+  assert.equal(reportKind({ type: "Investigation Report", category: "investigation" }), "Investigation");
   assert.equal(reportKind({ type: "Prescription", category: "prescription" }), null);
+});
+
+test("reception reports show their upload date and unreviewed status", () => {
+  const html = renderToStaticMarkup(<PatientReportsList patientId={7} documents={[
+    { id: 1, name: "Report", type: "Investigation Report", date: "2026-12-10", metadata: { patientDocumentId: 2, reviewed: false, dateKind: "upload" } },
+  ]} />);
+  assert.match(html, /Not clinically reviewed/);
+  assert.match(html, /Uploaded /);
+  assert.match(html, /button-view-report-1/);
 });
 
 test("reportFileLink prefers the stored file, then a Drive link", () => {

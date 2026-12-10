@@ -11,7 +11,7 @@ import type { HpvProtection } from "@/lib/hpvProtection";
 import { pregnancyVisitContextSchema } from "../../../../lib/db/src/pregnancy-followup";
 import { OnboardingLink } from "./OnboardingLink";
 
-type Appointment = { id: number; patientId: number | null; surveyCompleted?: boolean; surveyType?: string | null; type?: string | null; visitType?: string | null };
+type Appointment = { id: number; patientId: number | null; surveyCompleted?: boolean; surveyOptional?: boolean; surveyType?: string | null; type?: string | null; visitType?: string | null };
 
 export async function loadReceptionPrintRecord(appointment: Appointment, signal?: AbortSignal) {
   if (appointment.patientId == null) throw new Error("A patient is required to print this appointment's summary.");
@@ -29,10 +29,16 @@ export async function loadReceptionPrintRecord(appointment: Appointment, signal?
 export function ReceptionSurveyLink({ appointment, patientName }: { appointment: Appointment; patientName: string }) {
   const [open, setOpen] = useState(false);
   return <>
-    <Button size="sm" variant="outline" disabled={appointment.patientId === null}
+    {appointment.surveyOptional ? <details className="relative">
+      <summary className="cursor-pointer text-xs text-saivie-plum underline">Optional survey</summary>
+      <Button size="sm" variant="outline" disabled={appointment.patientId === null}
+        data-testid={`btn-refill-survey-${appointment.id}`} onClick={() => setOpen(true)}>
+        <ClipboardList className="mr-1 h-3 w-3" />Create survey link
+      </Button>
+    </details> : <Button size="sm" variant="outline" disabled={appointment.patientId === null}
       data-testid={`btn-refill-survey-${appointment.id}`} onClick={() => setOpen(true)}>
       <ClipboardList className="mr-1 h-3 w-3" />Fill / correct survey
-    </Button>
+    </Button>}
     <Dialog open={open} onOpenChange={setOpen}><DialogContent>
       <DialogHeader><DialogTitle>Survey · {patientName}</DialogTitle>
         <DialogDescription>Appointment #{appointment.id}. Create a private link to fill or resubmit this appointment's survey. Share it with the patient or open it to help them.</DialogDescription>
@@ -48,7 +54,7 @@ export function ReceptionSurveyBadge({ appointment }: { appointment: Appointment
   const filled = appointment.surveyCompleted === true;
   const Icon = filled ? ClipboardCheck : ClipboardList;
   return <span data-testid={`flow-survey-${appointment.id}`} className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${filled ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-saivie-border bg-saivie-ivory text-saivie-plum"}`}>
-    <Icon className="h-3 w-3" />{surveyKindFor(appointment) === "lab" ? "Lab survey" : "Survey"} {known ? filled ? "filled" : "pending" : "status unavailable"}
+    <Icon className="h-3 w-3" />{surveyKindFor(appointment) === "lab" ? "Lab survey" : "Survey"} {filled ? "filled" : appointment.surveyOptional ? "optional" : known ? "pending" : "status unavailable"}
   </span>;
 }
 

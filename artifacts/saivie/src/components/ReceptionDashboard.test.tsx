@@ -17,7 +17,7 @@ for (const logisticsOnly of [true, false]) test(`reception dashboard keeps surve
       logisticsOnly={logisticsOnly} clinicalDetailsVisible={false}
       appointments={[{ id: 11, patientId: 1, patient: "Synthetic", date: today, time: "09:00", status: "checked-in" },
         { id: 12, patientId: 1, patient: "Synthetic", date: today, time: "10:00", status: "in-consultation" },
-        { id: 13, patientId: 1, patient: "Synthetic", date: today, time: "11:00", status: "scheduled" },
+        { id: 13, patientId: 1, patient: "Synthetic", date: today, time: "11:00", status: "scheduled", surveyOptional: true, surveyCompleted: false },
         { id: 14, patientId: 1, patient: "Synthetic", date: today, time: "12:00", status: "completed", surveyCompleted: true },
         { id: 15, patientId: 1, patient: "Synthetic", date: today, time: "13:00", status: "cancelled" },
         { id: 16, patientId: 1, patient: "Synthetic", date: today, time: "14:00", status: "no-show" }]}
@@ -38,6 +38,10 @@ for (const logisticsOnly of [true, false]) test(`reception dashboard keeps surve
       assert.ok(html.includes('data-testid="queue-print-summary-11"'));
     }
     assert.ok(html.includes('data-testid="btn-print-summary-11"'));
+    assert.ok(html.includes('data-testid="btn-upload-report-13"'));
+    assert.match(html, /Survey optional/);
+    assert.match(html, /Optional survey/);
+    assert.match(html, /Create survey link/);
     assert.ok(html.includes('data-testid="card-referrals"'));
     assert.ok(html.includes('data-testid="btn-new-referral"'));
     for (const id of [11, 12, 13, 14]) assert.ok(html.includes(`data-testid="btn-refill-survey-${id}"`));

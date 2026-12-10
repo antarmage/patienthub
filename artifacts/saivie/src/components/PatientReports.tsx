@@ -6,12 +6,13 @@ import { RecordScenarioIllustration } from "./RecordScenarioIllustration";
 
 type AnyRecord = Record<string, any>;
 
-export type ReportKind = "Lab" | "USG";
+export type ReportKind = "Lab" | "USG" | "Investigation";
 
 export function reportKind(doc: AnyRecord | null | undefined): ReportKind | null {
   const text = `${doc?.type || ""} ${doc?.category || ""}`;
   if (/usg|ultrasound/i.test(text)) return "USG";
   if (/lab|blood/i.test(text)) return "Lab";
+  if (/investigation/i.test(text)) return "Investigation";
   return null;
 }
 
@@ -101,8 +102,8 @@ export function PatientReportsList({ patientId, documents, isLoading, isError, o
           {reports.map((doc) => (
             <tr key={doc.id} data-testid={`report-row-${doc.id}`}>
               <td className="px-3 py-2"><span className={`rounded px-1 text-center text-[10px] font-bold ${reportKind(doc) === "USG" ? "bg-violet-100 text-violet-700" : "bg-blue-100 text-blue-700"}`}>{reportKind(doc)}</span></td>
-              <td className="max-w-48 break-words px-3 py-2 font-medium text-saivie-plum">{doc.name || "Report"}</td>
-              <td className="whitespace-nowrap px-3 py-2 text-[10px] text-saivie-plum">{formatDate(doc.date)}</td>
+              <td className="max-w-48 break-words px-3 py-2 font-medium text-saivie-plum">{doc.name || "Report"}{doc.metadata?.reviewed === false && <span className="block text-[10px] text-amber-800">Not clinically reviewed</span>}</td>
+              <td className="whitespace-nowrap px-3 py-2 text-[10px] text-saivie-plum">{doc.metadata?.dateKind === "upload" ? "Uploaded " : ""}{formatDate(doc.date)}</td>
               <td className="px-3 py-2">{reportFileLink(patientId, doc) ? <ReportViewButton patientId={patientId} doc={doc} /> : <span className="text-[10px] text-slate-400">No file</span>}</td>
             </tr>
           ))}
