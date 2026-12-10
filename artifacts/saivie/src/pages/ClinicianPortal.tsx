@@ -4474,34 +4474,22 @@ export default function ClinicianPortal() {
                                     <Avatar className="h-16 w-16 border-2 border-white shadow-md">
                                         <AvatarFallback className="bg-saivie-plum text-white text-xl">DR</AvatarFallback>
                                     </Avatar>
-                                    <div>
-                                        <Button variant="outline" size="sm" className="text-xs">Change Photo</Button>
-                                    </div>
                                     </div>
                                     
                                     <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-2">
                                         <Label htmlFor="firstName">First Name</Label>
-                                        <Input id="firstName" defaultValue={providerName.split(' ').slice(0, -1).join(' ')} />
+                                        <Input id="firstName" value={providerName.split(' ').slice(0, -1).join(' ')} readOnly />
                                     </div>
                                     <div className="space-y-2">
                                         <Label htmlFor="lastName">Last Name</Label>
-                                        <Input id="lastName" defaultValue={providerName.split(' ').pop() || ''} />
+                                        <Input id="lastName" value={providerName.split(' ').pop() || ''} readOnly />
                                     </div>
                                     </div>
 
                                     <div className="space-y-2">
                                     <Label htmlFor="specialty">Specialty</Label>
-                                    <Input id="specialty" defaultValue={providerSpecialty} />
-                                    </div>
-
-                                    <div className="space-y-2">
-                                    <Label htmlFor="email">Email Address</Label>
-                                    <Input id="email" type="email" defaultValue="d.reynolds@helixcare.com" />
-                                    </div>
-
-                                    <div className="pt-4 flex justify-end">
-                                    <Button className="bg-saivie-teal hover:bg-saivie-teal">Save Changes</Button>
+                                    <Input id="specialty" value={providerSpecialty} readOnly />
                                     </div>
                                 </CardContent>
                             </Card>
@@ -4590,40 +4578,6 @@ export default function ClinicianPortal() {
                                 </CardContent>
                             </Card>
 
-                            {/* Security Card */}
-                            <Card className="shadow-sm border-saivie-border">
-                                <CardHeader>
-                                    <CardTitle className="text-base font-bold text-saivie-plum">Security & Access</CardTitle>
-                                </CardHeader>
-                                <CardContent className="space-y-4">
-                                    <div className="flex items-center justify-between p-3 bg-saivie-surface-muted rounded-lg border border-saivie-border">
-                                    <div>
-                                        <p className="text-sm font-medium text-saivie-plum">Two-Factor Authentication</p>
-                                        <p className="text-xs text-saivie-plum">Secure your account with 2FA.</p>
-                                    </div>
-                                    <Button variant="outline" size="sm" className="text-xs">Enable</Button>
-                                    </div>
-                                    
-                                    <div className="space-y-2">
-                                    <Label htmlFor="currentPass">Current Password</Label>
-                                    <Input id="currentPass" type="password" />
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-4">
-                                    <div className="space-y-2">
-                                        <Label htmlFor="newPass">New Password</Label>
-                                        <Input id="newPass" type="password" />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <Label htmlFor="confirmPass">Confirm Password</Label>
-                                        <Input id="confirmPass" type="password" />
-                                    </div>
-                                    </div>
-                                    
-                                    <div className="pt-4 flex justify-end">
-                                    <Button variant="outline" className="text-saivie-plum border-saivie-border">Update Password</Button>
-                                    </div>
-                                </CardContent>
-                            </Card>
                           </>
                       )}
 
