@@ -48,7 +48,8 @@ test("consultation add menu retains test and medication actions", () => {
       ts.isStringLiteral(attribute.initializer) && attribute.initializer.text === value));
   assert.match(source, />Order test<\/button>/);
   assert.match(source, />Prescribe<\/button>/);
-  assert.match(source, /openMedicine\(\);/);
+  assert.match(source, /openPlanTests\(\);\s*}}>Order test<\/button>/);
+  assert.match(source, /openPlanMedicine\(\);\s*}}>Prescribe<\/button>/);
   assert.equal(findByAttribute("id", "patient-medications").length, 1);
   assert.equal(findByAttribute("id", "patient-investigations").length, 1);
   assert.equal(findByAttribute("data-testid", "patient-medicine-tab").length, 1);
@@ -310,6 +311,8 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
   assert.match(source, /const openPlanMedicine = \(\) => setConsultationMedicineDialogOpen\(true\)/);
   assert.match(source, /onClick=\{openPlanTests\}/);
   assert.match(source, /onClick=\{openPlanMedicine\}/);
+  assert.match(source, /aria-label="Add tests"[^>]*onClick=\{openPlanTests\}/);
+  assert.match(source, /aria-label="Add medicine"[^>]*onClick=\{openPlanMedicine\}/);
   assert.match(source, /prescriptions:\s*\{\s*medicines: consultationVisitMedicines\s*\}/);
   assert.match(planOrderDialogsSource, /Add investigations/);
   assert.match(planOrderDialogsSource, /Add medicine/);

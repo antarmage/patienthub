@@ -2384,7 +2384,6 @@ export default function ClinicianPortal() {
     if (consultationCanSave && !consultationNoteSaved && !(await saveConsultationNote())) return;
     await handleCompleteConsultation(selectedPatient);
   };
-  const openMedicine = () => { setPatientDetailTab('medicine'); setMedicineFilter("active"); setShowAddMedRow(true); };
   const openPlanTests = () => setConsultationTestDialogOpen(true);
   const openPlanMedicine = () => setConsultationMedicineDialogOpen(true);
   const displayedMedications = showPregnancyContext
@@ -5748,7 +5747,7 @@ export default function ClinicianPortal() {
                               <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
                                 <div className="flex items-center justify-between gap-2">
                                   <h3 className="text-sm font-semibold text-saivie-plum">Tests</h3>
-                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openPlanTests}>+ Add</Button>
+                                  <Button type="button" variant="outline" size="sm" aria-label="Add tests" className="h-8 px-2 text-[10px]" onClick={openPlanTests}>+ Test</Button>
                                 </div>
                                 {orderedConsultationTests.length > 0 && <ul className="space-y-1.5">{orderedConsultationTests.map((test) =>
                                   <li key={test}><button type="button" aria-label={`Remove ${test} from plan`} onClick={() => toggleInvestigation(test)}
@@ -5770,7 +5769,7 @@ export default function ClinicianPortal() {
                               <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Medicines" data-testid="consultation-plan-medicines">
                                 <div className="flex items-center justify-between gap-2">
                                   <h3 className="text-sm font-semibold text-saivie-plum">Medicines</h3>
-                                  <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openPlanMedicine}>+ Add</Button>
+                                  <Button type="button" variant="outline" size="sm" aria-label="Add medicine" className="h-8 px-2 text-[10px]" onClick={openPlanMedicine}>+ Medicine</Button>
                                 </div>
                                 <p className="text-[10px] text-[#974946]">Allergy record: {planAllergies || 'Not recorded'}</p>
                                 {consultationVisitMedicines.length ? <ul className="space-y-1.5">{consultationVisitMedicines.map((medicine, index) =>
@@ -6050,11 +6049,11 @@ export default function ClinicianPortal() {
                       <div className="absolute bottom-14 left-0 z-50 grid max-h-[min(70vh,28rem)] w-[220px] gap-1 overflow-y-auto rounded-[18px] border border-saivie-border bg-saivie-ivory p-2 shadow-[0_12px_32px_rgba(60,40,30,0.2)]">
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
                           event.currentTarget.closest('details')?.removeAttribute('open');
-                          setPatientDetailTab('investigations');
+                          openPlanTests();
                         }}>Order test</button>
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
                           event.currentTarget.closest('details')?.removeAttribute('open');
-                          openMedicine();
+                          openPlanMedicine();
                         }}>Prescribe</button>
                         <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm hover:bg-saivie-surface-muted" onClick={(event) => {
                           event.currentTarget.closest('details')?.removeAttribute('open');
