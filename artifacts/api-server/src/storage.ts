@@ -502,8 +502,29 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createLabResult(result: InsertLabResult): Promise<LabResult> {
-    const [created] = await db.insert(labResults).values(result).returning();
-    return created;
+    return db.transaction(async (tx) => {
+      const details = result.results && typeof result.results === "object" && !Array.isArray(result.results)
+        ? result.results as Record<string, unknown> : null;
+      const sourceKey = details?.source === "Patient-uploaded lab report" ? "patient" : "document";
+      const sourceDocumentId = details?.sourceDocumentId;
+      const patientDocumentId = details?.sourcePatientDocumentId ?? (sourceKey === "patient" ? sourceDocumentId : undefined);
+      if (sourceKey === "document" && sourceDocumentId != null) {
+        const id = Number(sourceDocumentId);
+        if (!Number.isSafeInteger(id) || id < 1 || !result.patientId) throw Object.assign(new Error("Invalid source report."), { status: 400 });
+        const source = await tx.select({ id: documents.id }).from(documents)
+          .where(and(eq(documents.id, id), eq(documents.patientId, result.patientId))).for("share");
+        if (!source.length) throw Object.assign(new Error("Source report no longer exists."), { status: 409 });
+      }
+      if (patientDocumentId != null) {
+        const id = Number(patientDocumentId);
+        if (!Number.isSafeInteger(id) || id < 1 || !result.patientId) throw Object.assign(new Error("Invalid source report."), { status: 400 });
+        const source = await tx.select({ id: patientDocuments.id }).from(patientDocuments)
+          .where(and(eq(patientDocuments.id, id), eq(patientDocuments.patientId, result.patientId))).for("share");
+        if (!source.length) throw Object.assign(new Error("Source report no longer exists."), { status: 409 });
+      }
+      const [created] = await tx.insert(labResults).values(result).returning();
+      return created;
+    });
   }
 
   async getVisitHistory(patientId: number): Promise<VisitHistory[]> {

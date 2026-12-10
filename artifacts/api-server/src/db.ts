@@ -67,6 +67,21 @@ export async function ensureSchema(): Promise<void> {
         receipt jsonb NOT NULL,
         created_at timestamptz NOT NULL DEFAULT now()
       );
+      CREATE TABLE IF NOT EXISTS report_file_deletions (
+        bucket text NOT NULL,
+        s3_key text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        next_attempt_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (bucket, s3_key)
+      );
+      CREATE TABLE IF NOT EXISTS report_deletion_audit (
+        id bigserial PRIMARY KEY,
+        patient_id integer NOT NULL,
+        document_id integer NOT NULL,
+        patient_document_id integer NOT NULL,
+        deleted_by text NOT NULL,
+        deleted_at timestamptz NOT NULL DEFAULT now()
+      );
 
       ALTER TABLE users ADD COLUMN IF NOT EXISTS email text;
       ALTER TABLE patient_protocols ADD COLUMN IF NOT EXISTS chart_details jsonb;

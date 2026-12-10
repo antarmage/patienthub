@@ -32,6 +32,7 @@ import { knownRateCard, parseRateCardText } from "../referral-rate-cards";
 import { synchronizeFollowUpCalls } from "../follow-up-calls";
 import { registerReceptionFollowUpRoutes } from "../reception-follow-up";
 import { createReceptionReportStore, registerReceptionReportRoutes } from "../reception-reports";
+import { registerReportDeletion } from "../report-deletion";
 import { createOnboardingLinks, registerOnboardingLinkRoutes } from "../onboarding-links";
 import { onboardingLinkStore } from "../onboarding-link-store";
 import { registerRecoveryPasscodeLogin } from "../recovery-auth";
@@ -461,6 +462,7 @@ export async function registerRoutes(
     saveVitals: (id, body, userId) => storage.saveReceptionVitals(id, body, userId),
   });
   registerReceptionReportRoutes(app, getAccessActor, createReceptionReportStore(pool));
+  registerReportDeletion(app, getAccessActor, pool);
   registerReceptionDetailsEditRoutes(app, {
     authenticate: getAccessActor,
     getPatient: (id) => storage.getPatient(id),

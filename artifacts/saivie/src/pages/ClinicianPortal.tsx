@@ -48,7 +48,7 @@ import { deliveryRecordSchema } from "../../../../lib/db/src/delivery";
 import { PatientVisitTimeline, visitMedicines, visitTests } from "@/components/PatientVisitTimeline";
 import { readAppointmentHistory, visitTrail } from "@/lib/visitTrail";
 import { clinicalVitalTrends } from "@/lib/patientSummary";
-import { receptionRequest } from "@/lib/authenticatedFetch";
+import { readApiResponse, receptionRequest } from "@/lib/authenticatedFetch";
 import { ConceptionHistory } from "@/components/ConceptionHistory";
 import { conceptionHistory } from "@/lib/conceptionHistory";
 import { assembleEvidence, assessmentText, evidenceKey, readAssessment } from "@/lib/consultationAssessment";
@@ -584,6 +584,15 @@ export default function ClinicianPortal() {
   const [fetalHeartRateVal, setFetalHeartRateVal] = useState('');
 
   const queryClient = useQueryClient();
+  const deletePatientReport = async (patientId: number, reportId: number) => {
+    const response = await fetch(`/api/patients/${patientId}/reports/${reportId}`, { method: "DELETE" });
+    if (!response.ok) {
+      await readApiResponse(response);
+      throw new Error("Could not delete the report. Try again.");
+    }
+    await queryClient.invalidateQueries({ queryKey: [`/api/patients/${patientId}/documents`] });
+    toast({ title: "Report deleted", description: "Any S3 file deletion is queued." });
+  };
   const updateAppointmentMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: Record<string, unknown> }) => {
       const res = await fetch(`/api/appointments/${id}`, {
@@ -5403,7 +5412,7 @@ export default function ClinicianPortal() {
             {patientDetailTab === 'record' && (
               <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted">
                 <div className="px-3 pt-3">
-                  <PatientReportsList pregnancy={showPregnancyContext} patientId={selectedPatient.id} documents={Array.isArray(patientDocumentsQuery.data) ? patientDocumentsQuery.data : []} isLoading={patientDocumentsQuery.isLoading} isError={patientDocumentsQuery.isError} onRetry={() => { void patientDocumentsQuery.refetch(); }} />
+                  <PatientReportsList pregnancy={showPregnancyContext} patientId={selectedPatient.id} documents={Array.isArray(patientDocumentsQuery.data) ? patientDocumentsQuery.data : []} isLoading={patientDocumentsQuery.isLoading} isError={patientDocumentsQuery.isError} onRetry={() => { void patientDocumentsQuery.refetch(); }} onDelete={(id) => deletePatientReport(selectedPatient.id, id)} />
                 </div>
                 <PatientVisitTimeline pregnancy={showPregnancyContext} visits={visitTrail(visitHistory, appointmentHistoryQuery.data || [], patientDocumentsQuery.data || [])}
                   onNewRecord={() => setPatientDetailTab('consultation')}
@@ -6296,7 +6305,7 @@ export default function ClinicianPortal() {
                 {renderInvestigationsTab()}
                 <PatientReportsList pregnancy={showPregnancyContext} patientId={selectedPatient.id} documents={patientDocumentsQuery.data || []}
                   isLoading={patientDocumentsQuery.isLoading} isError={patientDocumentsQuery.isError}
-                  onRetry={() => patientDocumentsQuery.refetch()} />
+                  onRetry={() => patientDocumentsQuery.refetch()} onDelete={(id) => deletePatientReport(selectedPatient.id, id)} />
               </section>
             )}
 

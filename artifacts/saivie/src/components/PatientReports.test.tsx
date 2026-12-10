@@ -43,6 +43,15 @@ test("reception reports show their upload date and unreviewed status", () => {
   assert.match(html, /button-view-report-1/);
 });
 
+test("the report list offers delete beside view only when deletion is enabled", () => {
+  const documents = [{ id: 1, name: "Report", type: "Lab Report", metadata: { patientDocumentId: 2 } }];
+  const enabled = renderToStaticMarkup(<PatientReportsList patientId={7} documents={documents} onDelete={async () => {}} />);
+  const readOnly = renderToStaticMarkup(<PatientReportsList patientId={7} documents={documents} />);
+  assert.ok(enabled.indexOf("button-view-report-1") < enabled.indexOf("button-delete-report-1"));
+  assert.match(enabled, /aria-label="Delete Report"/);
+  assert.ok(!readOnly.includes("button-delete-report-1"));
+});
+
 test("reportFileLink prefers the stored file, then a Drive link", () => {
   assert.deepEqual(reportFileLink(7, { id: 3, metadata: { patientDocumentId: 9 } }), { url: "/api/patients/7/documents/3/file", external: false });
   assert.deepEqual(reportFileLink(7, { id: 4, metadata: { driveViewUrl: "https://drive.google.com/file/d/x/view" } }), { url: "https://drive.google.com/file/d/x/view", external: true });
