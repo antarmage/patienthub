@@ -3688,7 +3688,10 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
       }
 
       const allDocs = await storage.getDocuments(patientId);
-      const labDocs = allDocs.filter((d: any) => d.category === 'Lab Report' && d.metadata?.driveFileId);
+      const labDocs = allDocs.filter((d: any) =>
+        d.category === "Lab Report" &&
+        (d.metadata?.driveFileId || d.metadata?.patientDocumentId),
+      );
 
       if (labDocs.length === 0) {
         return res.json({ extracted: 0, message: "No lab report PDFs found for this patient" });
@@ -3698,28 +3701,56 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
       const errors: string[] = [];
 
       for (const doc of labDocs) {
-        const driveFileId = (doc.metadata as any)?.driveFileId;
-        if (!driveFileId) continue;
+        const metadata = doc.metadata && typeof doc.metadata === "object" ? doc.metadata as Record<string, unknown> : {};
+        const driveFileId = typeof metadata.driveFileId === "string" ? metadata.driveFileId : null;
+        const patientDocumentId = Number(metadata.patientDocumentId);
+        const hasPatientDocument = Number.isSafeInteger(patientDocumentId) && patientDocumentId > 0;
+        if (!driveFileId && !hasPatientDocument) continue;
 
         try {
-          const pdfBuffer = await downloadFileAsBuffer(driveFileId);
-          const base64Pdf = pdfBuffer.toString('base64');
+          let reportBuffer: Buffer;
+          let reportMimeType = "application/pdf";
+          if (hasPatientDocument) {
+            const source = await storage.getPatientDocument(patientDocumentId);
+            if (!source || source.patientId !== patientId || !source.mimeType ||
+              !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(source.mimeType)) {
+              throw new OcrError("The uploaded lab report file could not be found.", 404);
+            }
+            reportMimeType = source.mimeType;
+            if (source.s3Key) {
+              reportBuffer = await readS3ObjectAsBuffer(source.s3Key, 7 * 1024 * 1024);
+            } else if (source.fileData) {
+              reportBuffer = Buffer.from(source.fileData.replace(/^data:[^;]+;base64,/, ""), "base64");
+              if (reportBuffer.length > 7 * 1024 * 1024) {
+                throw new OcrError("File too large for processing.", 413);
+              }
+            } else {
+              throw new OcrError("The uploaded lab report file could not be found.", 404);
+            }
+          } else {
+            if (!driveFileId) throw new OcrError("The original lab report could not be found.", 404);
+            reportBuffer = await downloadFileAsBuffer(driveFileId, 7 * 1024 * 1024);
+          }
+          if (!reportBuffer.length) throw new OcrError("The uploaded lab report is empty.", 400);
+          const base64Report = reportBuffer.toString('base64');
 
-          if (pdfBuffer.length > 7 * 1024 * 1024) {
-            errors.push(`File too large for processing: ${doc.name} (${(pdfBuffer.length / 1024 / 1024).toFixed(1)} MB)`);
+          if (reportBuffer.length > 7 * 1024 * 1024) {
+            errors.push(`File too large for processing: ${doc.name} (${(reportBuffer.length / 1024 / 1024).toFixed(1)} MB)`);
             continue;
           }
 
-          const reading = await scanClinicalDocument(base64Pdf, "application/pdf", "blood");
+          const reading = await scanClinicalDocument(base64Report, reportMimeType, "blood");
           documents.push({
             id: doc.id, name: doc.name, date: reading.date,
-            sourceUrl: `https://drive.google.com/file/d/${encodeURIComponent(driveFileId)}/view`,
+            sourceUrl: hasPatientDocument
+              ? `/api/patients/${patientId}/documents/${doc.id}/file`
+              : `https://drive.google.com/file/d/${encodeURIComponent(driveFileId!)}/view`,
             results: reading.results, rawText: reading.rawText, warnings: reading.warnings,
             provider: reading.provider,
           });
         } catch (error) {
           console.error("Lab document reading failed:", { documentId: doc.id });
-          errors.push(`Could not read document ${doc.id}: ${error instanceof OcrError ? error.message : "Document processing failed."}`);
+          errors.push(`Could not read document ${doc.id}: ${error instanceof Error ? error.message : "Document processing failed."}`);
         }
       }
       res.json({

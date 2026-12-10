@@ -1736,10 +1736,6 @@ export default function StaffPortal() {
   const [syncResult, setSyncResult] = useState<any>(null);
   const [sheetStatus, setSheetStatus] = useState<any>(null);
 
-  const [isImportingLabs, setIsImportingLabs] = useState(false);
-  const [labImportResult, setLabImportResult] = useState<any>(null);
-  const [driveStatus, setDriveStatus] = useState<any>(null);
-
   const [isFollowUpCallOpen, setIsFollowUpCallOpen] = useState(false);
   const [isWhatsAppOpen, setIsWhatsAppOpen] = useState(false);
   const [whatsAppTarget, setWhatsAppTarget] = useState<{ patientId: number; name: string; phone?: string } | null>(null);
@@ -2133,10 +2129,6 @@ export default function StaffPortal() {
       .then(r => r.json())
       .then(data => setSheetStatus(data))
       .catch(() => setSheetStatus({ connected: false, rowCount: 0 }));
-    fetch('/api/google-drive/status')
-      .then(r => r.json())
-      .then(data => setDriveStatus(data))
-      .catch(() => setDriveStatus({ connected: false, totalFiles: 0 }));
     fetch('/api/follow-up-calls/sheet-status')
       .then(r => r.json())
       .then(data => setFollowUpSheetStatus(data))
@@ -2326,25 +2318,6 @@ export default function StaffPortal() {
       setRegisterForm({ name: '', age: '', phone: '', email: '', type: 'General', reason: '' });
     },
   });
-
-  const handleLabImport = async () => {
-    setIsImportingLabs(true);
-    setLabImportResult(null);
-    try {
-      const res = await fetch('/api/google-drive/import-lab-reports', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Import failed');
-      setLabImportResult(data);
-      fetch('/api/google-drive/status')
-        .then(r => r.json())
-        .then(data => setDriveStatus(data))
-        .catch(() => {});
-    } catch (err: any) {
-      setLabImportResult({ error: err.message });
-    } finally {
-      setIsImportingLabs(false);
-    }
-  };
 
   const openViewLog = async (patient: any) => {
     if (receptionist) {
@@ -4731,7 +4704,7 @@ export default function StaffPortal() {
               <div className="max-w-4xl mx-auto space-y-6">
                 <div>
                   <h2 className="text-2xl font-bold text-saivie-plum font-serif">Sync & Import Data</h2>
-                  <p className="text-sm text-saivie-plum mt-1">Import patient records from Google Sheets, lab reports from Google Drive, or upload prescriptions for any patient.</p>
+                  <p className="text-sm text-saivie-plum mt-1">Import patient records from Google Sheets, attach reports to appointments, or upload prescriptions for any patient.</p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -4780,59 +4753,11 @@ export default function StaffPortal() {
                     <CardHeader className="py-4 border-b border-saivie-border bg-saivie-surface-muted/50">
                       <div className="flex items-center gap-2">
                         <FlaskConical className="w-5 h-5 text-saivie-teal" />
-                        <CardTitle className="text-base font-bold text-saivie-plum">Lab Reports Import</CardTitle>
+                        <CardTitle className="text-base font-bold text-saivie-plum">Lab Report Storage</CardTitle>
                       </div>
                     </CardHeader>
                     <CardContent className="p-5 space-y-4">
-                      <p className="text-sm text-saivie-plum">Import lab report PDFs from Google Drive and automatically map them to patients by name.</p>
-                      {driveStatus && (
-                        <div className="space-y-1 text-sm">
-                          <div className="flex items-center gap-2">
-                            <span className={`w-2.5 h-2.5 rounded-full ${driveStatus.connected ? 'bg-emerald-500' : 'bg-red-500'}`}></span>
-                            <span className="text-saivie-plum">{driveStatus.connected ? `${driveStatus.testReports} lab reports found` : 'Not connected'}</span>
-                          </div>
-                          {driveStatus.connected && driveStatus.alreadyImported > 0 && (
-                            <div className="flex items-center gap-2 text-emerald-600 ml-4">
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>{driveStatus.alreadyImported} already imported</span>
-                            </div>
-                          )}
-                          {driveStatus.connected && driveStatus.pendingImport > 0 && (
-                            <div className="flex items-center gap-2 text-amber-600 ml-4">
-                              <AlertCircle className="w-3.5 h-3.5" />
-                              <span>{driveStatus.pendingImport} pending import</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      {labImportResult && (
-                        <div className={`p-3 rounded-lg text-sm ${labImportResult.error ? 'bg-red-50 text-red-700 border border-red-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`} data-testid="lab-import-result-full">
-                          {labImportResult.error ? labImportResult.error : (
-                            <div className="space-y-1">
-                              <div className="font-medium">{labImportResult.imported} reports imported, {labImportResult.skipped} skipped</div>
-                              {labImportResult.unmatched?.length > 0 && (
-                                <div className="text-amber-700 text-xs mt-1">
-                                  <div className="font-medium">Unmatched patients:</div>
-                                  {labImportResult.unmatched.map((name: string, i: number) => <div key={i}>{name}</div>)}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                      <Button
-                        className="w-full bg-saivie-teal hover:bg-saivie-teal text-white"
-                        onClick={handleLabImport}
-                        disabled={receptionist || isImportingLabs}
-                        data-testid="btn-import-labs-full"
-                      >
-                        {isImportingLabs ? (
-                          <><RefreshCw className="w-4 h-4 mr-2 animate-spin" /> Importing Lab Reports...</>
-                        ) : (
-                          <><Upload className="w-4 h-4 mr-2" /> Import Lab Reports</>
-                        )}
-                      </Button>
-                      {receptionist && <p className="mt-2 text-xs text-saivie-plum">Clinical report imports require a clinician or owner account.</p>}
+                      <p className="text-sm text-saivie-plum">Upload reports from the appointment list using “Upload report.” Originals are stored in the configured AWS S3 bucket; extracted values still require clinical review before they are saved.</p>
                     </CardContent>
                   </Card>
 

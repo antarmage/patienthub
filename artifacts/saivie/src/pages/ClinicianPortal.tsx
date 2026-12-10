@@ -4617,7 +4617,7 @@ export default function ClinicianPortal() {
                             <CardContent className="space-y-4">
                               {[
                                 { label: "High-risk patient flag", desc: "When AI scores a patient as high or critical risk", defaultOn: true },
-                                { label: "Lab results uploaded", desc: "When new lab reports are imported from Drive", defaultOn: true },
+                                { label: "Lab results uploaded", desc: "When a new lab report is attached to a patient", defaultOn: true },
                                 { label: "New WhatsApp message", desc: "Inbound messages from patients via WhatsApp", defaultOn: false },
                                 { label: "Post-visit summary sent", desc: "Confirmation when a WhatsApp summary is delivered", defaultOn: false },
                               ].map((item) => (

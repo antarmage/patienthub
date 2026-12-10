@@ -60,7 +60,7 @@ export function ReceptionReportUpload({ appointment, patientName }: { appointmen
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Upload report · {patientName}</DialogTitle>
-          <DialogDescription>Attach the original for the care team. Any extracted results must be clinically reviewed before saving.</DialogDescription>
+          <DialogDescription>The original is stored in the clinic S3 bucket. Any extracted results must be clinically reviewed before saving.</DialogDescription>
         </DialogHeader>
         {saved ? <p role="status" className="text-sm">Report uploaded for clinical review.</p> : <>
           <label className="grid gap-1 text-sm">Report type

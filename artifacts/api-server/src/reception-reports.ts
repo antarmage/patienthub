@@ -1,9 +1,11 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Express, Request, Response } from "express";
 import type { Pool } from "pg";
 import { z } from "zod/v4";
 import type { AccessActor } from "./clinical-access";
 import { clinicDate } from "../../../lib/db/src/follow-up";
+import { deleteS3Object, isS3Configured, uploadBufferToS3 } from "./lib/s3-storage";
+import { logger } from "./lib/logger";
 
 const inputSchema = z.object({
   uploadId: z.uuid(),
@@ -38,43 +40,91 @@ export interface ReceptionReportStore {
   save(appointmentId: number, actorId: string, input: ReceptionReport): Promise<void>;
 }
 
-export function createReceptionReportStore(pool: Pool): ReceptionReportStore {
+type ReceptionReportObjectStore = {
+  isConfigured(): boolean;
+  upload(key: string, bytes: Buffer, mimeType: string): Promise<void>;
+  delete(key: string): Promise<void>;
+};
+
+const s3ReportObjectStore: ReceptionReportObjectStore = {
+  isConfigured: isS3Configured,
+  upload: async (key, bytes, mimeType) => { await uploadBufferToS3(key, bytes, mimeType); },
+  delete: deleteS3Object,
+};
+
+export function createReceptionReportStore(
+  pool: Pool,
+  objectStore: ReceptionReportObjectStore = s3ReportObjectStore,
+): ReceptionReportStore {
   return {
     async save(appointmentId, actorId, input) {
-      const client = await pool.connect();
+      if (!objectStore.isConfigured()) {
+        throw Object.assign(new Error("Report uploads require an AWS S3 bucket."), { status: 503 });
+      }
+      const currentAppointment = await pool.query<{ patient_id: number | null }>(
+        "SELECT patient_id FROM appointments WHERE id = $1", [appointmentId],
+      );
+      const initialPatientId = currentAppointment.rows[0]?.patient_id;
+      if (!initialPatientId) throw Object.assign(new Error("Appointment or assigned patient not found."), { status: 404 });
+
+      const extension = {
+        "application/pdf": "pdf",
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+      }[input.mimeType];
+      const s3Key = `documents/${initialPatientId}/reports/${randomUUID()}.${extension}`;
+      const bytes = Buffer.from(input.base64, "base64");
+      let uploaded = false;
+      let keepObject = false;
       try {
-        await client.query("BEGIN");
-        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.uploadId]);
-        const appointment = await client.query<{ patient_id: number | null }>(
-          "SELECT patient_id FROM appointments WHERE id = $1 FOR SHARE", [appointmentId],
-        );
-        const patientId = appointment.rows[0]?.patient_id;
-        if (!patientId) throw Object.assign(new Error("Appointment or assigned patient not found."), { status: 404 });
-        const previous = await client.query<{ metadata: { payloadHash: string } }>(
-          "SELECT metadata FROM documents WHERE metadata->>'receptionUploadId' = $1", [input.uploadId],
-        );
-        const payloadHash = createHash("sha256").update(JSON.stringify([appointmentId, patientId, input.fileName, input.mimeType, input.kind, input.fileHash])).digest("hex");
-        if (previous.rows[0]) {
-          if (previous.rows[0].metadata.payloadHash !== payloadHash) throw Object.assign(new Error("Upload ID already used for a different report."), { status: 409 });
+        await objectStore.upload(s3Key, bytes, input.mimeType);
+        uploaded = true;
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.uploadId]);
+          const appointment = await client.query<{ patient_id: number | null }>(
+            "SELECT patient_id FROM appointments WHERE id = $1 FOR SHARE", [appointmentId],
+          );
+          const patientId = appointment.rows[0]?.patient_id;
+          if (!patientId) throw Object.assign(new Error("Appointment or assigned patient not found."), { status: 404 });
+          if (patientId !== initialPatientId) throw Object.assign(new Error("Appointment patient changed during upload. Please retry."), { status: 409 });
+          const previous = await client.query<{ metadata: { payloadHash: string } }>(
+            "SELECT metadata FROM documents WHERE metadata->>'receptionUploadId' = $1", [input.uploadId],
+          );
+          const payloadHash = createHash("sha256").update(JSON.stringify([appointmentId, patientId, input.fileName, input.mimeType, input.kind, input.fileHash])).digest("hex");
+          if (previous.rows[0]) {
+            if (previous.rows[0].metadata.payloadHash !== payloadHash) throw Object.assign(new Error("Upload ID already used for a different report."), { status: 409 });
+            await client.query("COMMIT");
+            return;
+          }
+          const file = await client.query<{ id: number }>(
+            `INSERT INTO patient_documents (patient_id, file_name, file_data, s3_key, mime_type, doc_type, label, uploaded_at)
+             VALUES ($1, $2, NULL, $3, $4, $5, $6, $7) RETURNING id`,
+            [patientId, input.fileName, s3Key, input.mimeType, "Diagnostic", "Unreviewed report", new Date().toISOString()],
+          );
+          const metadata = { patientDocumentId: file.rows[0].id, s3Key, appointmentId, receptionUploadId: input.uploadId, payloadHash, receivedBy: actorId, reviewed: false, dateKind: "upload" };
+          await client.query(
+            "INSERT INTO documents (patient_id, name, type, category, date, description, metadata) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            [patientId, input.fileName, input.kind === "lab" ? "Lab Report" : "Investigation Report", input.kind === "lab" ? "blood" : "investigation", clinicDate(), "Original report uploaded by reception; not clinically reviewed.", JSON.stringify(metadata)],
+          );
           await client.query("COMMIT");
-          return;
+          keepObject = true;
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
         }
-        const file = await client.query<{ id: number }>(
-          `INSERT INTO patient_documents (patient_id, file_name, file_data, mime_type, doc_type, label, uploaded_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-          [patientId, input.fileName, input.base64, input.mimeType, input.kind, "Unreviewed report", new Date().toISOString()],
-        );
-        const metadata = { patientDocumentId: file.rows[0].id, appointmentId, receptionUploadId: input.uploadId, payloadHash, receivedBy: actorId, reviewed: false, dateKind: "upload" };
-        await client.query(
-          "INSERT INTO documents (patient_id, name, type, category, date, description, metadata) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-          [patientId, input.fileName, input.kind === "lab" ? "Lab Report" : "Investigation Report", input.kind === "lab" ? "blood" : "investigation", clinicDate(), "Original report uploaded by reception; not clinically reviewed.", JSON.stringify(metadata)],
-        );
-        await client.query("COMMIT");
-      } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
       } finally {
-        client.release();
+        if (uploaded && !keepObject) {
+          try {
+            await objectStore.delete(s3Key);
+          } catch (error) {
+            logger.error({ err: error, s3Key }, "Failed to clean up uncommitted reception report");
+          }
+        }
       }
     },
   };

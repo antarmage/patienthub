@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
 import express from "express";
-import { readReceptionReport, registerReceptionReportRoutes } from "./reception-reports";
+import { createReceptionReportStore, readReceptionReport, registerReceptionReportRoutes } from "./reception-reports";
 import type { AccessActor } from "./clinical-access";
+import type { Pool } from "pg";
 
 const report = {
   uploadId: "5cd55a16-ff0c-47b6-a59b-d996d4bf950f",
@@ -53,4 +54,57 @@ test("only authorized staff may upload to the appointment's assigned patient", a
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+test("stores the original report in S3 and keeps only its S3 key in the database", async () => {
+  const statements: Array<{ sql: string; values: unknown[] }> = [];
+  const s3Objects: Array<{ key: string; bytes: Buffer; mimeType: string }> = [];
+  const client = {
+    async query(sql: string, values: unknown[] = []) {
+      statements.push({ sql, values });
+      if (sql.includes("SELECT patient_id FROM appointments")) return { rows: [{ patient_id: 7 }] };
+      if (sql.includes("SELECT metadata FROM documents")) return { rows: [] };
+      if (sql.includes("INSERT INTO patient_documents")) return { rows: [{ id: 19 }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = {
+    async query() { return { rows: [{ patient_id: 7 }] }; },
+    async connect() { return client; },
+  } as unknown as Pool;
+  const store = createReceptionReportStore(pool, {
+    isConfigured: () => true,
+    async upload(key, bytes, mimeType) { s3Objects.push({ key, bytes, mimeType }); },
+    async delete() { throw new Error("Unexpected S3 cleanup"); },
+  });
+
+  await store.save(42, "staff-1", readReceptionReport(report));
+
+  assert.equal(s3Objects.length, 1);
+  assert.equal(s3Objects[0].mimeType, "application/pdf");
+  assert.equal(s3Objects[0].bytes.toString(), "%PDF-test");
+  const patientDocumentInsert = statements.find(({ sql }) => sql.includes("INSERT INTO patient_documents"));
+  assert.ok(patientDocumentInsert);
+  assert.match(patientDocumentInsert.sql, /VALUES \(\$1, \$2, NULL, \$3/);
+  assert.equal(patientDocumentInsert.values[2], s3Objects[0].key);
+  assert.ok(!patientDocumentInsert.values.includes(Buffer.from("%PDF-test").toString("base64")));
+  const documentInsert = statements.find(({ sql }) => sql.startsWith("INSERT INTO documents"));
+  assert.ok(documentInsert);
+  assert.equal(JSON.parse(String(documentInsert.values[6])).s3Key, s3Objects[0].key);
+});
+
+test("refuses report uploads when no S3 bucket is configured", async () => {
+  let uploaded = false;
+  const store = createReceptionReportStore({} as unknown as Pool, {
+    isConfigured: () => false,
+    async upload() { uploaded = true; },
+    async delete() {},
+  });
+
+  await assert.rejects(
+    store.save(42, "staff-1", readReceptionReport(report)),
+    (error: unknown) => error instanceof Error && "status" in error && error.status === 503,
+  );
+  assert.equal(uploaded, false);
 });
