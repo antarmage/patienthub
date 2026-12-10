@@ -113,6 +113,7 @@ The sidebar and mobile drawer use ivory; the active item and curved connector us
 - Reception Patient details shows the Pregnancy tab and loads its labs only for pregnancy care, using the saved patient care context. Non-pregnant patients retain the other tabs; a no-longer-applicable Pregnancy selection returns to Visit dates.
 
 - `OCR_PROVIDER=glm-ocr` enables an opt-in self-hosted GLM-OCR gateway plus a separate self-hosted text-structuring model. Without this setting, document reading uses the existing Gemini provider.
+- A positive UPT sets `patients.pregnancy_status` to `pregnant` when it is empty or `active`: visit chief complaint/subjective text (e.g. "UPT +ve") or a UPT lab result within the last 280 days. It runs on visit/lab saves and once at API startup (`upt-pregnancy.ts`); other statuses (completed, aborted, not continuing) are never overwritten.
 - Staff prescription/lab/USG uploads and both prescription-reading endpoints share schema validation and never silently fall back to a hosted provider when local OCR fails.
 - Extraction is read-only. Staff and prescription-entry screens require review before save; clinician Read Reports is explicit and returns editable lab results instead of automatically saving on patient opening.
 - Self-hosted deployment, limits, secret configuration and clinical acceptance testing are documented in [aws/glm-ocr/README.md](aws/glm-ocr/README.md). A GPU deployment must be provisioned separately; the normal API/frontend deployment does not start the model servers.

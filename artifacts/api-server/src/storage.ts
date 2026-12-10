@@ -4,7 +4,8 @@ import type { StaffAttendanceStore } from "./staff-attendance";
 import { attendanceTiming } from "../../../lib/db/src/attendance-timing";
 import { assertPreconsult, prepareReceptionVitals, receptionMeasurements, receptionVitalsPrefill, type ReceptionVitalsInput, type ReceptionVitalsRecord } from "./reception-access";
 import { commitReceptionDetailsEdit, type ReceptionDetailsEditInput, type ReceptionDetailsEditActor } from "./reception-details-edit";
-import { db } from "./db";
+import { db, pool } from "./db";
+import { markPregnantIfUptPositive } from "./upt-pregnancy";
 import {
   users, patients, providers, services, appointments, labTasks,
   nutritionPlans, workouts, hormoneReadings, pregnancyMetrics, follicleData, usgData, labResults, visitHistory,
@@ -524,6 +525,9 @@ export class DatabaseStorage implements IStorage {
       }
       const [created] = await tx.insert(labResults).values(result).returning();
       return created;
+    }).then(async (created) => {
+      await markPregnantIfUptPositive(pool, created.patientId);
+      return created;
     });
   }
 
@@ -539,11 +543,13 @@ export class DatabaseStorage implements IStorage {
 
   async createVisitHistory(visit: InsertVisitHistory): Promise<VisitHistory> {
     const [created] = await db.insert(visitHistory).values(visit).returning();
+    await markPregnantIfUptPositive(pool, created.patientId);
     return created;
   }
 
   async updateVisitHistory(id: number, data: Partial<InsertVisitHistory>): Promise<VisitHistory | undefined> {
     const [updated] = await db.update(visitHistory).set(data).where(eq(visitHistory.id, id)).returning();
+    if (updated) await markPregnantIfUptPositive(pool, updated.patientId);
     return updated;
   }
 

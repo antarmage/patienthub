@@ -3,6 +3,7 @@ import app, { registerApiErrorHandler } from "./app";
 import { registerRoutes, registerDeskRoutes, registerGenomeRoutes } from "./routes/routes";
 import { logger } from "./lib/logger";
 import { ensureSchema, pool } from "./db";
+import { markPregnantIfUptPositive } from "./upt-pregnancy";
 import { startDailyCycleContentWorker } from "./cycle-content-worker";
 import { synchronizeFollowUpCalls } from "./follow-up-calls";
 import { ensureReportOcrSchema, startReportOcrWorker } from "./report-ocr";
@@ -27,6 +28,7 @@ const httpServer = createServer(app);
 
 ensureSchema().then(async () => {
   if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") await ensureReportOcrSchema(pool);
+  await markPregnantIfUptPositive(pool);
   await registerRoutes(httpServer, app);
   await registerDeskRoutes(app);
   await registerGenomeRoutes(app);
