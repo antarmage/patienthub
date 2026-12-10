@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { pregnancyWeeks, prescriptionTestOptions } from "./prescriptionTests.ts";
+import { consultationPlanTestOptions, pregnancyWeeks, prescriptionTestOptions } from "./prescriptionTests.ts";
+import { clinicalCareMode } from "./clinicalCareMode.ts";
 
 it("uses the prescription date, not today, for historical gestation", () => {
   assert.equal(pregnancyWeeks("", "2026-01-01", "2026-07-16"), 28);
@@ -30,4 +31,20 @@ it("provides patient-type-specific lab and scan options", () => {
     assert.ok(tests.some((test) => test.type === "usg"));
     assert.equal(new Set(tests.map((test) => test.name)).size, tests.length);
   }
+});
+
+it("uses the current care mode for plan options without treating non-pregnancy care as antenatal", () => {
+  for (const [type, context] of [
+    ["Pregnant", "Third trimester"], ["PCOS", "PCOS"], ["Irregular period", "Irregular period"],
+    ["Postpartum", "Postpartum"], ["MTP", "MTP"], ["Gynecology", "Gynecology"], ["General", "General"],
+    ["Fertility", "Fertility"], ["IVF", "Fertility"], ["IUI", "Fertility"], ["Ovulation induction", "Fertility"],
+  ]) {
+    const options = consultationPlanTestOptions(clinicalCareMode({ type }), type, 30);
+    assert.ok(options.context.includes(context), type);
+    if (context !== "Third trimester") assert.ok(!options.tests.some((item) => item.name === "USG - Growth Scan"), type);
+  }
+  assert.equal(consultationPlanTestOptions("postpartum", "Pregnant", 30).context, "Postpartum");
+  assert.equal(consultationPlanTestOptions("general", "MTP", 30).context, "MTP");
+  assert.equal(consultationPlanTestOptions("general", "MTP pregnancy", 30).context, "MTP");
+  assert.equal(consultationPlanTestOptions("general", "Pregnant", 30).context, "General");
 });

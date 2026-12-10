@@ -306,14 +306,18 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
   assert.match(source, /data-testid="consultation-plan-test-suggestion"/);
   assert.match(source, /data-testid="consultation-plan-follow-up-suggestion"/);
   assert.match(source, /toggleInvestigation\(test\)/);
-  assert.match(source, /const openPlanTests = \(\) => \{\s*if \(showPregnancyContext\) setConsultationTestDialogOpen\(true\)/);
-  assert.match(source, /const openPlanMedicine = \(\) => \{\s*if \(showPregnancyContext\) setConsultationMedicineDialogOpen\(true\)/);
+  assert.match(source, /const openPlanTests = \(\) => setConsultationTestDialogOpen\(true\)/);
+  assert.match(source, /const openPlanMedicine = \(\) => setConsultationMedicineDialogOpen\(true\)/);
   assert.match(source, /onClick=\{openPlanTests\}/);
   assert.match(source, /onClick=\{openPlanMedicine\}/);
   assert.match(source, /prescriptions:\s*\{\s*medicines: consultationVisitMedicines\s*\}/);
   assert.match(planOrderDialogsSource, /Add investigations/);
   assert.match(planOrderDialogsSource, /Add medicine/);
   assert.match(planOrderDialogsSource, /Add to prescription/);
+  assert.match(planOrderDialogsSource, /pregnancy \? pregnancyMedicineOptions : \[\]/);
+  assert.match(planOrderDialogsSource, /pregnancy && \["400 mcg", "5 mg"\]/);
+  assert.match(source, /consultationPlanTestOptions\(\s*careMode/);
+  assert.match(source, /allergies=\{planAllergies\}/);
   assert.match(planOrderDialogsSource, /Allergy:/);
   assert.match(source, /aria-label="Medicines"[^>]*data-testid="consultation-plan-medicines"/);
   assert.match(source, /aria-label="Follow-up and advice"[^>]*data-testid="consultation-plan-follow-up"/);
@@ -326,6 +330,8 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
 
 test("Review & finish uses record-backed checks and saves before completing the visit", () => {
   assert.match(source, /aria-label="Check before you sign"/);
+  assert.match(source, /consultationVisitMedicines\.map\(\(item, index\)/);
+  assert.match(source, /isPregnancyPlan && <p><span className="block text-\[10px\] text-saivie-plum\/70">Pregnancy/);
   assert.match(source, /data-testid="consultation-review-columns"/);
   assert.match(source, /data-testid="consultation-review-findings"/);
   assert.doesNotMatch(source, /consultation-review-save-status/);

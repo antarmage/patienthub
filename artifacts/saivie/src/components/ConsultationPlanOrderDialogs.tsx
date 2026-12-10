@@ -140,16 +140,20 @@ export function ConsultationTestDialog({ open, tests, availableTests, allergies,
   );
 }
 
-export function ConsultationMedicineDialog({ open, allergies, medicineOptions, onClose, onAdd }: {
+export function ConsultationMedicineDialog({ open, pregnancy, allergies, medicineOptions, catalogLoading, catalogError, onRetryCatalog, onClose, onAdd }: {
   open: boolean;
+  pregnancy: boolean;
   allergies: string;
   medicineOptions: string[];
+  catalogLoading: boolean;
+  catalogError: boolean;
+  onRetryCatalog: () => void;
   onClose: () => void;
   onAdd: (medicine: TimelineMedicine) => void;
 }) {
   const [search, setSearch] = useState("");
   const [medicine, setMedicine] = useState<TimelineMedicine>({ name: "", dose: "", frequency: "", duration: "", instructions: "" });
-  const availableMedicines = useMemo(() => [...new Set([...pregnancyMedicineOptions, ...medicineOptions])], [medicineOptions]);
+  const availableMedicines = useMemo(() => [...new Set([...(pregnancy ? pregnancyMedicineOptions : []), ...medicineOptions])], [pregnancy, medicineOptions]);
   const visibleMedicines = availableMedicines.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()));
   const allergyNotice = allergies.trim() || "No allergy recorded";
   const potentialAllergy = /penicillin/i.test(allergies) && /amoxicillin|penicillin/i.test(medicine.name);
@@ -183,6 +187,8 @@ export function ConsultationMedicineDialog({ open, allergies, medicineOptions, o
         </DialogHeader>
         <div className="grid min-h-0 gap-4 overflow-y-auto p-4 sm:grid-cols-[minmax(210px,0.85fr)_minmax(0,1.4fr)] sm:p-6">
           <section className="space-y-3">
+            {catalogLoading && <p role="status" className="text-xs text-[#6E655F]">Loading medicine catalog…</p>}
+            {catalogError && <p role="alert" className="text-xs text-rose-700">Could not load the medicine catalog. <button type="button" className="underline" onClick={onRetryCatalog}>Retry</button></p>}
             <label className="block text-xs font-medium text-[#6E655F]">
               Search medicine, brand or generic
               <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search medicine" className="mt-1.5 h-10 border-[#EDE6D8] bg-[#FFFBF7]" />
@@ -205,7 +211,7 @@ export function ConsultationMedicineDialog({ open, allergies, medicineOptions, o
             <fieldset className="space-y-1">
               <legend className="text-xs font-medium text-[#6E655F]">Strength / dose</legend>
               <div className="flex flex-wrap gap-2">
-                {["400 mcg", "5 mg"].map((dose) => <button key={dose} type="button" aria-pressed={medicine.dose === dose} onClick={() => setMedicine((current) => ({ ...current, dose }))}
+                {pregnancy && ["400 mcg", "5 mg"].map((dose) => <button key={dose} type="button" aria-pressed={medicine.dose === dose} onClick={() => setMedicine((current) => ({ ...current, dose }))}
                   className={`rounded-lg border px-3 py-2 text-xs ${medicine.dose === dose ? "border-[#B99AAF] bg-[#F4E8EE] text-[#6A3B5C]" : "border-[#EDE6D8] bg-white text-[#49443E]"}`}>{dose}</button>)}
                 <MedicineDoseInput value={medicine.dose || ""} onChange={(dose) => setMedicine((current) => ({ ...current, dose }))} label="Custom dose" testId="consultation-plan-medicine-dose" className="min-w-[150px] flex-1" />
               </div>

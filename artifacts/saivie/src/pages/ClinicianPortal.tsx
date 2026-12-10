@@ -8,6 +8,7 @@ import { PrescriptionPreview } from "@/components/PrescriptionPreview";
 import { PrescriptionEntryDialog } from "@/components/PrescriptionEntryDialog";
 import { ConsultationMedicineDialog, ConsultationTestDialog } from "@/components/ConsultationPlanOrderDialogs";
 import { ReceptionPatientEdit } from "@/components/ReceptionPatientEdit";
+import { ConsultationHistoryEdit } from "@/components/ConsultationHistoryEdit";
 import { ReceptionVitalsDialog } from "@/components/ReceptionVitalsDialog";
 import { patientAge, indiaToday } from "@/lib/pregnancyOverview";
 import { presentPatientRisk } from "@/lib/riskPresentation";
@@ -56,7 +57,7 @@ import { PatientReportsList, ReportViewButton, reportFileLink, reportKind } from
 import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
 import { fetchDirectoryAppointments, directoryPatientIds, type DirectoryAppointment } from "@/lib/patientDirectory";
 import { pregnancyDatingFromLmp } from "@/lib/pregnancyDating";
-import { prescriptionTestOptions } from "@/lib/prescriptionTests";
+import { consultationPlanTestOptions, prescriptionTestOptions } from "@/lib/prescriptionTests";
 import { pregnancyInvestigationRulesForWeek, readPregnancyInvestigationSop } from "@/lib/pregnancyInvestigationSop";
 import { clinicalCareMode, menopauseTabAllowed } from "@/lib/clinicalCareMode";
 import { clinicianNavigationSearch, readClinicianNavigation, type PatientDetailTab, type ConsultationStep } from "@/lib/clinicianNavigation";
@@ -506,6 +507,7 @@ export default function ClinicianPortal() {
   const [showPastRecords, setShowPastRecords] = useState(true);
   const [selectedTrailVisitId, setSelectedTrailVisitId] = useState<number | string | null>(null);
   const [pregnancyProfileOpen, setPregnancyProfileOpen] = useState(false);
+  const [consultationHistoryOpen, setConsultationHistoryOpen] = useState(false);
   const [pregnancyVitalsOpen, setPregnancyVitalsOpen] = useState(false);
   const [activeSettingsTab, setActiveSettingsTab] = useState("profile");
   const [patientDetailTab, setPatientDetailTab] = useState<PatientDetailTab>(initialLocation.tab);
@@ -1465,14 +1467,21 @@ export default function ClinicianPortal() {
     currentSurveyComplaint,
   ].find((value): value is string => typeof value === 'string' && value.trim().length > 0) || 'Not recorded';
   const recordHistory = surveyPatient?.history || {};
+  const reportedHealthHistory = recordHistory.onboarding?.health || {};
+  const recordedPlanAllergies = displayHistoryValue(recordHistory.allergies);
+  const reportedPlanAllergies = displayHistoryValue(reportedHealthHistory.allergies);
+  const planAllergies = [
+    recordedPlanAllergies && `Recorded: ${recordedPlanAllergies}`,
+    reportedPlanAllergies && `Patient-reported: ${reportedPlanAllergies}`,
+  ].filter(Boolean).join(' · ');
   const recordedGravida = displayHistoryValue(recordHistory.obstetric?.gravida);
   const recordedParity = displayHistoryValue(recordHistory.obstetric?.parity);
   const reasonHistorySummary = [
     [recordedGravida, recordedParity && !recordedGravida.includes(recordedParity) ? recordedParity : ''].filter(Boolean).join(' '),
-    displayHistoryValue(recordHistory.surgical || recordHistory.obstetric?.surgicalHistory).replace(/^/u, 'Surgical: '),
-    displayHistoryValue(recordHistory.medical).replace(/^/u, 'Medical: '),
-    displayHistoryValue(recordHistory.drug).replace(/^/u, 'Medicines: '),
-    displayHistoryValue(recordHistory.allergies).replace(/^/u, 'Allergies: '),
+    displayHistoryValue(recordHistory.surgical ?? recordHistory.obstetric?.surgicalHistory ?? reportedHealthHistory.surgeries).replace(/^/u, 'Surgical: '),
+    displayHistoryValue(recordHistory.medical ?? reportedHealthHistory.conditions).replace(/^/u, 'Medical: '),
+    displayHistoryValue(recordHistory.drug ?? reportedHealthHistory.medications).replace(/^/u, 'Medicines: '),
+    displayHistoryValue(recordHistory.allergies ?? reportedHealthHistory.allergies).replace(/^/u, 'Allergies: '),
   ].filter((value) => !/^(?:Surgical|Medical|Medicines|Allergies):\s*$/.test(value)).join(' · ');
   const latestPostpartumDelivery = [...(postpartumDeliveryQuery.data || [])]
     .sort((left, right) => right.deliveryDate.localeCompare(left.deliveryDate))[0];
@@ -1503,7 +1512,7 @@ export default function ClinicianPortal() {
     bmi: pcosBmi,
     bloodPressure: typeof patientVitals.bp === "string" ? patientVitals.bp : "",
   };
-  const patientProfileHistory = selectedPatient?.history || {};
+  const patientProfileHistory = surveyPatient?.history || {};
   const patientIntakeHistory = patientProfileHistory.onboarding || {};
   const patientLifestyleHistory = patientIntakeHistory.lifestyle || {};
   const patientGynecologyHistory = patientIntakeHistory.gyn || {};
@@ -1600,7 +1609,7 @@ export default function ClinicianPortal() {
   const isPerimenopauseConsultation = !showPregnancyContext && !isPostpartumConsultation && !isPcosConsultation &&
     /peri.?menopaus|menopaus|climacteric/i.test([selectedPatient?.type, selectedPatient?.mode, activeAppointment?.reason, activeAppointment?.chiefComplaint, selectedPatient?.appointmentChiefComplaint].join(' '));
   const perimenopauseContraception = displayHistoryValue(
-    selectedPatient?.contraception || patientGynecologyHistory.birthControl,
+    surveyPatient?.contraception || patientGynecologyHistory.birthControl,
   );
   const perimenopauseHistorySummary = [
     perimenopauseContraception !== 'Not recorded' ? `Contraception: ${perimenopauseContraception}` : '',
@@ -1719,9 +1728,9 @@ export default function ClinicianPortal() {
       complaint: consultationReason,
     })
     : [];
-  const planAvailableTestOptions = prescriptionTestOptions(
-    showPregnancyContext ? "Pregnant" : careMode === "postpartum" ? "Postpartum" : selectedPatient?.type || "",
-    pregnancyContext?.weeks ?? null,
+  const isPregnancyPlan = careMode === "pregnancy";
+  const planAvailableTestOptions = consultationPlanTestOptions(
+    careMode, selectedPatient?.type || "", pregnancyContext?.weeks ?? null,
   ).tests.map((test) => test.name);
   const planCopilotSuggestionsForVisit = labResultsQuery.isSuccess
     ? planCopilotSuggestions(flaggedCopilotLabs, planAvailableTestOptions, orderedConsultationTests, soapPlanDraft)
@@ -1982,6 +1991,7 @@ export default function ClinicianPortal() {
     queryClient.invalidateQueries({ queryKey: ['/api/patients'] });
     setSelectedPatient(patient);
     setPregnancyProfileOpen(false);
+    setConsultationHistoryOpen(false);
     setPregnancyVitalsOpen(false);
     setCareModeOverride(null);
     setMedicineFilter("active");
@@ -2375,14 +2385,8 @@ export default function ClinicianPortal() {
     await handleCompleteConsultation(selectedPatient);
   };
   const openMedicine = () => { setPatientDetailTab('medicine'); setMedicineFilter("active"); setShowAddMedRow(true); };
-  const openPlanTests = () => {
-    if (showPregnancyContext) setConsultationTestDialogOpen(true);
-    else setPatientDetailTab('investigations');
-  };
-  const openPlanMedicine = () => {
-    if (showPregnancyContext) setConsultationMedicineDialogOpen(true);
-    else openMedicine();
-  };
+  const openPlanTests = () => setConsultationTestDialogOpen(true);
+  const openPlanMedicine = () => setConsultationMedicineDialogOpen(true);
   const displayedMedications = showPregnancyContext
     ? medicineFilter === "active" ? activeMedicationRecords : pastMedicationRecords
     : medications;
@@ -5270,7 +5274,7 @@ export default function ClinicianPortal() {
                 </span>
                 <span className="hidden sm:block h-4 w-px bg-amber-200" />
                 <span className="font-semibold uppercase tracking-wide text-saivie-plum">Allergies</span>
-                <span className="text-saivie-plum">{selectedPatient.history?.allergies?.length ? selectedPatient.history.allergies.join(', ') : 'No known drug allergies recorded'}</span>
+                <span className="text-saivie-plum">{displayHistoryValue(patientProfileHistory.allergies ?? reportedHealthHistory.allergies) || 'No allergies recorded'}</span>
                 <button type="button" onClick={() => setPatientDetailTab('record')} className="ml-auto text-saivie-teal font-semibold hover:text-saivie-teal">View history</button>
               </div>
               <nav className={`flex items-center ${patientDetailTab === 'consultation' ? 'relative flex-wrap gap-2 px-4 pb-2 md:col-start-2 md:row-start-1 md:py-2 md:pl-0' : 'min-w-0 gap-4 overflow-x-auto border-t border-saivie-border px-4'}`} aria-label="Patient workspace navigation">
@@ -5387,6 +5391,13 @@ export default function ClinicianPortal() {
               onConsultation={() => setPatientDetailTab('consultation')}
             />}
             {pregnancyProfileOpen && <ReceptionPatientEdit key={selectedPatient.id} patient={selectedPatient} onClose={() => setPregnancyProfileOpen(false)} />}
+            {consultationHistoryOpen && <ConsultationHistoryEdit key={selectedPatient.id} patient={selectedPatient} careMode={careMode}
+              onClose={() => setConsultationHistoryOpen(false)} onSaved={() => {
+                setHistoryConfirmed(false);
+                const refreshed = queryClient.getQueryData<Record<string, unknown>[]>(['/api/patients', clinicianProvider?.id])?.find((patient) => patient.id === selectedPatient.id);
+                if (refreshed) setSelectedPatient((patient: any) => patient?.id === refreshed.id
+                  ? { ...patient, history: refreshed.history, contraception: refreshed.contraception } : patient);
+              }} />}
             {pregnancyVitalsOpen && activeAppointment && <ReceptionVitalsDialog key={activeAppointment.id} appointment={activeAppointment}
               patient={selectedPatient} onClose={() => { setPregnancyVitalsOpen(false); void appointmentHistoryQuery.refetch(); }} />}
 
@@ -5576,11 +5587,14 @@ export default function ClinicianPortal() {
                                       <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6E655F]">Contraception &amp; history · from record</p>
                                       <p className="mt-1 text-xs text-saivie-plum">{perimenopauseHistorySummary || 'No contraception or medical history recorded.'}</p>
                                     </div>
+                                    <div className="flex shrink-0 gap-2">
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setConsultationHistoryOpen(true)}>Edit</Button>
                                     <Button type="button" size="sm" aria-pressed={historyConfirmed}
                                       className="h-9 bg-[#E8F7EF] px-3 text-xs text-[#0E6B47] hover:bg-[#D5F0E2]"
                                       onClick={() => setHistoryConfirmed((confirmed) => !confirmed)}>
                                       <Check className="mr-1 h-3.5 w-3.5" />{historyConfirmed ? 'Confirmed' : 'Correct'}
                                     </Button>
+                                    </div>
                                   </div>
                                 </section>
                               ) : (
@@ -5649,7 +5663,7 @@ export default function ClinicianPortal() {
                                   {isPostpartumConsultation && postpartumDeliveryQuery.isError && <p role="alert" className="mt-1 text-[10px] text-rose-700">Delivery history could not be loaded. <Button type="button" variant="link" size="sm" className="h-auto p-0 text-[10px]" onClick={() => void postpartumDeliveryQuery.refetch()}>Retry</Button></p>}
                                 </div>
                                 <div className="flex shrink-0 gap-2">
-                                  <Button type="button" variant="outline" size="sm" className={`rounded-[14px] border-[#DDD3C2] ${isPcosConsultation ? 'h-12 px-[18px] text-base' : 'h-10 px-4 text-sm'}`} onClick={() => setPregnancyProfileOpen(true)}>Edit</Button>
+                                  <Button type="button" variant="outline" size="sm" className={`rounded-[14px] border-[#DDD3C2] ${isPcosConsultation ? 'h-12 px-[18px] text-base' : 'h-10 px-4 text-sm'}`} onClick={() => setConsultationHistoryOpen(true)}>Edit</Button>
                                   <Button type="button" size="sm" aria-pressed={historyConfirmed}
                                     className={`rounded-[14px] ${isPcosConsultation ? 'h-12 border border-[#7A4A6B] bg-[#F4E8EE] px-[18px] text-base text-[#6A3B5C] hover:bg-[#F4E8EE]' : 'h-10 bg-[#E8F7EF] px-4 text-sm text-[#0E6B47] hover:bg-[#D5F0E2]'}`}
                                     onClick={() => setHistoryConfirmed((confirmed) => !confirmed)}>
@@ -5758,7 +5772,7 @@ export default function ClinicianPortal() {
                                   <h3 className="text-sm font-semibold text-saivie-plum">Medicines</h3>
                                   <Button type="button" variant="outline" size="sm" className="h-8 px-2 text-[10px]" onClick={openPlanMedicine}>+ Add</Button>
                                 </div>
-                                <p className="text-[10px] text-[#974946]">Allergy record: {displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
+                                <p className="text-[10px] text-[#974946]">Allergy record: {planAllergies || 'Not recorded'}</p>
                                 {consultationVisitMedicines.length ? <ul className="space-y-1.5">{consultationVisitMedicines.map((medicine, index) =>
                                   <li key={`${medicine.name}-${index}`} className="flex items-start justify-between gap-2 rounded-xl border border-saivie-border bg-[#FFFBF7] px-3 py-2 text-xs text-saivie-plum">
                                     <span className="min-w-0"><span className="font-semibold">{medicine.name}</span>
@@ -5795,7 +5809,7 @@ export default function ClinicianPortal() {
                             open={consultationTestDialogOpen}
                             tests={orderedConsultationTests}
                             availableTests={planAvailableTestOptions}
-                            allergies={displayHistoryValue(recordHistory.allergies)}
+                            allergies={planAllergies}
                             priority={activeTestPriority}
                             onClose={() => setConsultationTestDialogOpen(false)}
                             onAdd={(tests, priority) => {
@@ -5805,8 +5819,12 @@ export default function ClinicianPortal() {
                           />
                           <ConsultationMedicineDialog
                             open={consultationMedicineDialogOpen}
-                            allergies={displayHistoryValue(recordHistory.allergies)}
+                            pregnancy={isPregnancyPlan}
+                            allergies={planAllergies}
                             medicineOptions={medicineCatalog.map((item: any) => typeof item === "string" ? item : item.name || item.genericName).filter(Boolean)}
+                            catalogLoading={medicineCatalogQuery.isLoading}
+                            catalogError={medicineCatalogQuery.isError}
+                            onRetryCatalog={() => void medicineCatalogQuery.refetch()}
                             onClose={() => setConsultationMedicineDialogOpen(false)}
                             onAdd={(medicine) => setConsultationMedicines([...consultationVisitMedicines, medicine])}
                           />
@@ -5848,8 +5866,8 @@ export default function ClinicianPortal() {
                         <div className="mt-2 space-y-2">
                           <div className="rounded-xl border border-saivie-border bg-[#FFFBF7] p-3">
                             <p className="text-xs font-semibold text-saivie-plum">Allergy record</p>
-                            <p className="mt-1 text-xs text-saivie-plum">{displayHistoryValue(recordHistory.allergies) || 'No allergy information recorded; verify with the patient before signing.'}</p>
-                            {displayHistoryValue(recordHistory.allergies) && <p className="mt-1 text-[10px] text-saivie-plum">Compare this record with medicines planned for this visit.</p>}
+                            <p className="mt-1 text-xs text-saivie-plum">{planAllergies || 'No allergy information recorded; verify with the patient before signing.'}</p>
+                            {planAllergies && <p className="mt-1 text-[10px] text-saivie-plum">Compare this record with medicines planned for this visit.</p>}
                           </div>
                           {labResultsQuery.isLoading && <p role="status" className="text-xs text-saivie-plum">Loading flagged results…</p>}
                           {labResultsQuery.isError && <p role="alert" className="text-xs text-rose-700">Could not load lab results for review. <button type="button" className="underline" onClick={() => void labResultsQuery.refetch()}>Retry</button></p>}
@@ -5915,13 +5933,13 @@ export default function ClinicianPortal() {
                         <div className="rounded-xl border border-saivie-border bg-saivie-ivory p-4">
                           <div className="flex items-start justify-between gap-3 border-b border-[#6A3B5C] pb-3">
                             <div><h2 className="font-serif text-lg font-semibold text-saivie-plum">{providerSpecialty}</h2><p className="mt-1 text-xs text-saivie-plum">{providerName}</p></div>
-                            <p className="text-right text-[10px] text-saivie-plum">Date: {activeAppointment?.date || assessmentVisit?.date || 'Not recorded'}<br />Visit: {pregnancyContext ? 'antenatal' : 'consultation'}</p>
+                            <p className="text-right text-[10px] text-saivie-plum">Date: {activeAppointment?.date || assessmentVisit?.date || 'Not recorded'}<br />Visit: {isPregnancyPlan ? 'antenatal' : 'consultation'}</p>
                           </div>
-                          <p className="mt-3 text-xs font-semibold text-saivie-plum">{selectedPatient.name} · {displayedPatientAge !== null ? `${displayedPatientAge}y` : 'Age not recorded'} · {pregnancyContext ? `POG ${pregnancyContext.weeks}w ${pregnancyContext.days}d` : 'POG not recorded'}</p>
-                          <p className="mt-1 text-[10px] text-saivie-plum">Allergy: {displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
+                          <p className="mt-3 text-xs font-semibold text-saivie-plum">{selectedPatient.name} · {displayedPatientAge !== null ? `${displayedPatientAge}y` : 'Age not recorded'}{isPregnancyPlan && ` · ${pregnancyContext ? `POG ${pregnancyContext.weeks}w ${pregnancyContext.days}d` : 'POG not recorded'}`}</p>
+                          <p className="mt-1 text-[10px] text-saivie-plum">Allergy: {planAllergies || 'Not recorded'}</p>
                           <div className="mt-4 space-y-3 text-xs text-saivie-plum">
                             <section><h3 className="text-[10px] font-semibold uppercase tracking-wide text-[#6A3B5C]">Rx · Medicines</h3>
-                              {visitMedicines(assessmentVisit).length ? <ul className="mt-1 space-y-1">{visitMedicines(assessmentVisit).map((item, index) => <li key={`${item.name}-${index}`}>{item.name} · {[item.dose, item.frequency, item.duration].filter(Boolean).join(' · ') || 'Details not recorded'}</li>)}</ul>
+                              {consultationVisitMedicines.length ? <ul className="mt-1 space-y-1">{consultationVisitMedicines.map((item, index) => <li key={`${item.name}-${index}`}>{item.name} · {[item.dose, item.frequency, item.duration].filter(Boolean).join(' · ') || 'Details not recorded'}</li>)}</ul>
                                 : <p className="mt-1">No prescription medicines recorded for this visit.</p>}
                             </section>
                             <section><h3 className="text-[10px] font-semibold uppercase tracking-wide text-[#6A3B5C]">Tests</h3><p className="mt-1">{orderedConsultationTests.join(' · ') || 'No tests selected'}</p></section>
@@ -5931,9 +5949,9 @@ export default function ClinicianPortal() {
                       </div> : <div className="grid grid-cols-2 gap-3 p-4 text-xs text-saivie-plum">
                         <p><span className="block text-[10px] text-saivie-plum/70">Patient</span>{selectedPatient.name}</p>
                         <p><span className="block text-[10px] text-saivie-plum/70">Age</span>{displayedPatientAge !== null ? `${displayedPatientAge} years` : 'Not recorded'}</p>
-                        <p><span className="block text-[10px] text-saivie-plum/70">Pregnancy</span>{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d · EDD ${pregnancyContext.dueDate}` : 'Not recorded'}</p>
+                        {isPregnancyPlan && <p><span className="block text-[10px] text-saivie-plum/70">Pregnancy</span>{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d · EDD ${pregnancyContext.dueDate}` : 'Not recorded'}</p>}
                         <p><span className="block text-[10px] text-saivie-plum/70">Blood group</span>{displayHistoryValue(recordHistory.obstetric?.bloodGroup || recordHistory.medical?.bloodGroup) || 'Not recorded'}</p>
-                        <p className="col-span-2"><span className="block text-[10px] text-saivie-plum/70">Allergies</span>{displayHistoryValue(recordHistory.allergies) || 'Not recorded'}</p>
+                        <p className="col-span-2"><span className="block text-[10px] text-saivie-plum/70">Allergies</span>{planAllergies || 'Not recorded'}</p>
                         <p><span className="block text-[10px] text-saivie-plum/70">Blood pressure</span>{patientVitals.bp || selectedPatient.bp || 'Not recorded'}</p>
                         <p><span className="block text-[10px] text-saivie-plum/70">Weight</span>{patientVitals.weight || selectedPatient.weight ? `${patientVitals.weight || selectedPatient.weight} kg` : 'Not recorded'}</p>
                       </div>}
@@ -6076,8 +6094,9 @@ export default function ClinicianPortal() {
                           visit={{ ...assessmentVisit, date: assessmentVisit?.date || activeAppointment?.date || new Date().toISOString().slice(0, 10),
                             vitals: { ...(activeAppointment?.vitals || {}), ...(assessmentVisit?.vitals || {}) },
                             appointmentId: activeAppointment?.id || selectedPatient.appointmentId, subjective: soapSubjectiveDraft || assessmentVisit?.subjective,
-                            objective: consultationObjective, assessment: consultationAssessmentText, planNotes: soapPlanDraft || assessmentVisit?.planNotes,
+                            objective: consultationObjective, assessment: consultationAssessmentText, planNotes: soapPlanDraft,
                             examination: { ...examinationRecord(assessmentVisit?.examination), consultationHistory: historyDraft },
+                            prescriptions: { ...examinationRecord(assessmentVisit?.prescriptions), medicines: consultationVisitMedicines },
                             labsOrdered: orderedConsultationTests }} />
                       </div>
                     </details>
@@ -6120,8 +6139,9 @@ export default function ClinicianPortal() {
                     visit={{ ...assessmentVisit, date: assessmentVisit?.date || activeAppointment?.date || new Date().toISOString().slice(0, 10),
                       vitals: { ...(activeAppointment?.vitals || {}), ...(assessmentVisit?.vitals || {}) },
                       appointmentId: activeAppointment?.id || selectedPatient.appointmentId, subjective: soapSubjectiveDraft || assessmentVisit?.subjective,
-                      objective: consultationObjective, assessment: consultationAssessmentText, planNotes: soapPlanDraft || assessmentVisit?.planNotes,
+                      objective: consultationObjective, assessment: consultationAssessmentText, planNotes: soapPlanDraft,
                       examination: { ...examinationRecord(assessmentVisit?.examination), consultationHistory: historyDraft },
+                      prescriptions: { ...examinationRecord(assessmentVisit?.prescriptions), medicines: consultationVisitMedicines },
                       labsOrdered: orderedConsultationTests }} />
                   <Button type="button" variant="outline" size="sm" disabled title="Patient delivery is not available in this workflow">Send to patient</Button>
                   <Button type="button" size="sm" disabled={soapSaving || updateAppointmentMutation.isPending || diagnosisHistoryQuery.isLoading || diagnosisHistoryQuery.isError}
@@ -6205,7 +6225,7 @@ export default function ClinicianPortal() {
                         {missingMedicationSafetyDetails && (
                           <div className="mx-auto mt-5 flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-left text-xs text-amber-950">
                             <p><strong>Before prescribing:</strong> {[...(!medicationAllergiesKnown ? ["allergies"] : []), ...(!medicationBloodGroup ? ["blood group"] : [])].join(" and ")} not recorded. “No medicines recorded” does not mean “takes no medicines.”</p>
-                            <Button type="button" size="sm" variant="outline" onClick={() => setPregnancyProfileOpen(true)}>Record allergies</Button>
+                            <Button type="button" size="sm" variant="outline" onClick={() => setConsultationHistoryOpen(true)}>Record allergies</Button>
                           </div>
                         )}
                       </section>

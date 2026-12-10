@@ -3,6 +3,15 @@ export interface AdvisedTest {
   type: "lab" | "usg";
 }
 
+export function consultationPlanTestOptions(careMode: string, patientType: string, weeks: number | null) {
+  const generalType = /^\s*mtp\b|pcos|irregular\s+period/i.test(patientType) ? patientType
+    : /\b(pregnant|pregnancy|antenatal|obstetric|obs|postpartum|postnatal|fertility|infertility|ttc|ivf|iui)\b|ovulation.induction/i.test(patientType)
+      ? "General" : patientType;
+  const context = careMode === "pregnancy" ? "Pregnant" : careMode === "postpartum" ? "Postpartum"
+    : ["natural_conception", "induction", "iui", "ivf"].includes(careMode) ? "Fertility" : generalType;
+  return prescriptionTestOptions(context, weeks);
+}
+
 const lab = (name: string): AdvisedTest => ({ name, type: "lab" });
 const usg = (name: string): AdvisedTest => ({ name, type: "usg" });
 
