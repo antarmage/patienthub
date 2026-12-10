@@ -60,9 +60,9 @@ export function ReceptionReportUpload({ appointment, patientName }: { appointmen
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Upload report · {patientName}</DialogTitle>
-          <DialogDescription>The original is stored in the clinic S3 bucket. Any extracted results must be clinically reviewed before saving.</DialogDescription>
+          <DialogDescription>The original is stored in the clinic S3 bucket. A clinician can add its lab values to the record with Read Reports; they are marked auto-read and not verified.</DialogDescription>
         </DialogHeader>
-        {saved ? <p role="status" className="text-sm">Report uploaded for clinical review.</p> : <>
+        {saved ? <p role="status" className="text-sm">Report uploaded. A clinician can add its values with Read Reports.</p> : <>
           <label className="grid gap-1 text-sm">Report type
             <select className="min-h-11 rounded-md border bg-background px-2" value={kind} onChange={(event) => {
               setKind(event.target.value === "investigation" ? "investigation" : "lab"); setUploadId(null);

@@ -59,7 +59,7 @@ function Router() {
         <p className="text-sm text-muted-foreground">Unsaved changes have not been submitted. Sign in again to continue.</p>
         <Button onClick={() => {
           sessionStorage.removeItem("billing_staff_token");
-          localStorage.removeItem("staffUsername");
+          localStorage.removeItem("staffUsername"); localStorage.removeItem("staffRole");
           localStorage.removeItem("staffDisplayName");
           localStorage.removeItem("clinicianProvider");
           queryClient.clear();

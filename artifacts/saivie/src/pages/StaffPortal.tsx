@@ -1357,16 +1357,18 @@ export default function StaffPortal() {
   const [_, setLocation] = useLocation();
   const staffUsername = typeof window !== 'undefined' ? localStorage.getItem("staffUsername") || "" : "";
   const staffDisplayName = typeof window !== 'undefined' ? localStorage.getItem("staffDisplayName")?.trim() || staffUsername : staffUsername;
-  const defaultRole = staffUsername.includes("reception") ? "receptionist"
-    : staffUsername.includes("nurse") ? "phlebotomist"
+  const staffRole = typeof window !== 'undefined' ? localStorage.getItem("staffRole") || "" : "";
+  const defaultRole = staffRole === "receptionist" || staffUsername.includes("reception") ? "receptionist"
+    : staffRole === "nurse" || staffUsername.includes("nurse") ? "phlebotomist"
     : staffUsername.includes("nutritionist") ? "nutritionist"
-    : "nutritionist";
+    : "unassigned";
   const [activeRole] = useState(defaultRole);
   const receptionist = activeRole === "receptionist";
   const receptionAccess = useReceptionAccess(receptionist);
   const canViewClinical = receptionist && receptionAccess.isSuccess && receptionAccess.data.clinicalDetailsVisible;
 
   const patientsQuery = useQuery({
+    enabled: activeRole !== "unassigned",
     queryKey: ['/api/patients'],
     queryFn: async () => {
       const res = await fetch('/api/patients');
@@ -2429,7 +2431,7 @@ export default function StaffPortal() {
                     </div>
                 )}
              </div>
-             <button aria-label="Sign Out" title="Sign Out" onClick={() => { localStorage.removeItem("staffUsername"); localStorage.removeItem("staffDisplayName"); sessionStorage.removeItem("billing_staff_token"); queryClient.removeQueries({ queryKey: ["/api/billing-templates"] }); setLocation("/"); }} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg p-2 text-xs text-rose-700 hover:bg-white/40"><LogOut className="h-4 w-4" />{sidebarOpen && "Sign Out"}</button>
+             <button aria-label="Sign Out" title="Sign Out" onClick={() => { localStorage.removeItem("staffUsername"); localStorage.removeItem("staffRole"); localStorage.removeItem("staffDisplayName"); sessionStorage.removeItem("billing_staff_token"); queryClient.removeQueries({ queryKey: ["/api/billing-templates"] }); setLocation("/"); }} className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg p-2 text-xs text-rose-700 hover:bg-white/40"><LogOut className="h-4 w-4" />{sidebarOpen && "Sign Out"}</button>
         </div>} />
 
       {/* Main Content Area */}
@@ -2543,6 +2545,7 @@ export default function StaffPortal() {
           {activeView !== "programs" && activeRole === "nutritionist" && patientsQuery.isSuccess && patients.length === 0 && <p role="status" className="mb-4 rounded-xl border border-saivie-border bg-saivie-ivory p-3 text-sm">
             No active nutrition referrals. A doctor, owner or receptionist can refer a patient to Nutrition.
           </p>}
+          {activeRole === "unassigned" && <p role="alert" className="rounded-xl border border-saivie-border bg-saivie-ivory p-4 text-sm">No staff role is assigned to this account, so no patient data is shown. Ask an administrator to set your role.</p>}
           {activeRole === 'receptionist' && activeView === 'attendance' && <StaffAttendance />}
           {receptionist && ['dashboard', 'patients'].includes(activeView) && <div className="mb-3 rounded-xl border border-[#e9e1d2] bg-white px-4 py-2 text-xs text-[#705364]">
             {receptionAccess.isError ? <p role="alert">Could not load doctor permissions: {receptionAccess.error.message} <button type="button" className="underline" onClick={() => void receptionAccess.refetch()}>Retry</button></p>

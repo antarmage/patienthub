@@ -22,6 +22,7 @@
         { "name": "PORT",              "value": "8080" },
         { "name": "LOG_LEVEL",         "value": "info" },
         { "name": "STAFF_FACE_ATTENDANCE_ENABLED", "value": "true" },
+        { "name": "TESSERACT_REPORT_READING_ENABLED", "value": "true" },
         { "name": "WHATSAPP_VERSION",  "value": "v21.0" },
         { "name": "SMTP_HOST",         "value": "smtp.gmail.com" },
         { "name": "SMTP_PORT",         "value": "465" },

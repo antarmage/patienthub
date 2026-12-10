@@ -135,11 +135,12 @@ export default function Landing() {
       if (data.staffToken) sessionStorage.setItem("billing_staff_token", data.staffToken);
       else sessionStorage.removeItem("billing_staff_token");
       if (data.username) localStorage.setItem("staffUsername", data.username);
+      localStorage.setItem("staffRole", data.role || "");
       if (data.displayName?.trim()) localStorage.setItem("staffDisplayName", data.displayName.trim());
       else localStorage.removeItem("staffDisplayName");
       if (data.provider) localStorage.setItem("clinicianProvider", JSON.stringify(data.provider));
       if (data.role === "clinician") setLocation("/clinician");
-      else if (data.role === "staff") setLocation("/staff");
+      else if (["staff", "receptionist", "nurse"].includes(data.role)) setLocation("/staff");
       else if (data.role === "owner") setLocation("/owner");
       else setError("Unknown role. Contact admin.");
     } catch {
@@ -170,11 +171,12 @@ export default function Landing() {
       if (data.staffToken) sessionStorage.setItem("billing_staff_token", data.staffToken);
       else sessionStorage.removeItem("billing_staff_token");
       if (data.username) localStorage.setItem("staffUsername", data.username);
+      localStorage.setItem("staffRole", data.role || "");
       if (data.displayName?.trim()) localStorage.setItem("staffDisplayName", data.displayName.trim());
       else localStorage.removeItem("staffDisplayName");
       if (data.provider) localStorage.setItem("clinicianProvider", JSON.stringify(data.provider));
       if (data.role === "clinician") setLocation("/clinician");
-      else if (data.role === "staff") setLocation("/staff");
+      else if (["staff", "receptionist", "nurse"].includes(data.role)) setLocation("/staff");
       else if (data.role === "owner") setLocation("/owner");
       else setError("Unknown role. Contact admin.");
     } catch {

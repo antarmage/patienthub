@@ -114,7 +114,7 @@ export default function NewBooking() {
     const [_, setLocation] = useLocation();
     const params = new URLSearchParams(useSearch());
     const walkIn = params.get("walkIn") === "1";
-    const receptionist = (localStorage.getItem("staffUsername") || "").includes("reception");
+    const receptionist = localStorage.getItem("staffRole") === "receptionist" || (localStorage.getItem("staffUsername") || "").includes("reception");
     const queryClient = useQueryClient();
     const [step, setStep] = useState(1);
     const [date, setDate] = useState<Date | undefined>(new Date());
