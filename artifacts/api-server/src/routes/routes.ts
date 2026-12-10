@@ -3661,12 +3661,12 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
         const jobs = await pool.query<{
           document_id: number | null; patient_document_id: number | null; name: string;
           state: string; raw_text: string | null; error: string | null; report_kind: string;
-          drive_file_id: string | null;
+          drive_file_id: string | null; upload_date: string | null;
         }>(`
           SELECT j.document_id, j.patient_document_id, coalesce(d.name,p.file_name) AS name,
                  j.state, j.raw_text, j.error,
                  coalesce(d.type,'') || ' ' || coalesce(d.category,'') || ' ' || coalesce(p.label,'') AS report_kind,
-                 d.metadata->>'driveFileId' AS drive_file_id
+                 d.metadata->>'driveFileId' AS drive_file_id, d.date AS upload_date
           FROM report_ocr_jobs j
           LEFT JOIN documents d ON d.id=j.document_id AND d.patient_id=j.patient_id
           LEFT JOIN patient_documents p ON p.id=j.patient_document_id AND p.patient_id=j.patient_id
@@ -3675,7 +3675,7 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
         `, [patientId]);
         const documents = jobs.rows.filter((job) => job.state === "ready" && job.raw_text).map((job) => ({
           id: job.document_id ?? -(job.patient_document_id!),
-          name: job.name, date: "", results: job.patient_document_id !== null || /\b(?:lab|blood)\b/i.test(job.report_kind) ? extractReportRows(job.raw_text!) : [], rawText: job.raw_text,
+          name: job.name, date: "", uploadDate: job.upload_date ?? "", results: job.patient_document_id !== null || /\b(?:lab|blood)\b/i.test(job.report_kind) ? extractReportRows(job.raw_text!) : [], rawText: job.raw_text,
           warnings: ["Unverified OCR. Check patient identity, report date and every value against the original."],
           provider: "tesseract",
           ...(job.patient_document_id ? { sourceUrl: `/api/patients/${patientId}/ocr-original/patient-document/${job.patient_document_id}/file` }
@@ -3743,7 +3743,7 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
 
           const reading = await scanClinicalDocument(base64Report, reportMimeType, "blood");
           documents.push({
-            id: doc.id, name: doc.name, date: reading.date,
+            id: doc.id, name: doc.name, date: reading.date, uploadDate: typeof doc.date === "string" ? doc.date : "",
             sourceUrl: hasPatientDocument
               ? `/api/patients/${patientId}/documents/${doc.id}/file`
               : `https://drive.google.com/file/d/${encodeURIComponent(driveFileId!)}/view`,

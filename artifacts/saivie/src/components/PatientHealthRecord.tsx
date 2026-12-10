@@ -713,6 +713,7 @@ export default function PatientHealthRecord({
                         <h3 className="font-serif text-2xl font-bold">{result.testName || "Lab result"}</h3>
                         <p className="mt-1 text-xs text-[#6A5560]">{visitDateLabel(result.date)}{details.reviewedByPatient === true ? " · Confirmed by you" : ""}</p>
                       </div>
+                      {details.autoRead === true && details.reviewed === false && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">Auto-read · not verified</span>}
                       {details.reviewedByPatient === true && <span className="rounded-full bg-[#CFF1EA] px-3 py-1 text-xs font-semibold text-[#0B6B5F]">Your report</span>}
                     </div>
                     <p className="mt-4 break-words font-serif text-3xl font-bold">{value ?? "Value not recorded"}</p>
