@@ -54,9 +54,9 @@ function SummaryCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-saivie-border bg-saivie-ivory px-4 py-4 text-saivie-plum shadow-[0_8px_24px_rgba(65,38,55,0.05)] sm:px-5 sm:py-4">
+    <section className="flex min-w-0 flex-col gap-3 rounded-[28px] border border-[#EDE6D8] bg-[#FEFAF6] px-5 py-5 text-[#2A2622] shadow-[0_8px_24px_rgba(65,38,55,0.05)] sm:px-7 sm:py-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-lg font-medium leading-7 text-saivie-plum">
+        <h3 className="text-[22px] font-medium leading-8 text-[#2A2622]">
           {title}
         </h3>
         {action}
@@ -178,22 +178,22 @@ export function PregnancyPreVisit({
       data-testid="pregnancy-pre-visit"
       style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}
     >
-      <section className="flex flex-col justify-between gap-3 rounded-2xl bg-[#21241F] px-4 py-4 text-white shadow-[0_8px_24px_rgba(33,36,31,0.12)] sm:flex-row sm:items-center sm:px-6 sm:py-5">
+      <section className="flex flex-col justify-between gap-3 rounded-[28px] bg-[#252822] px-5 py-5 text-white shadow-[0_8px_24px_rgba(33,36,31,0.12)] sm:flex-row sm:items-center sm:px-8 sm:py-6">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/75">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F0D9E5]">
             Why she is here · chief complaint
           </p>
-          <p className="mt-2 whitespace-pre-wrap text-xl font-medium leading-7 text-white">
+          <p className="mt-2 whitespace-pre-wrap text-[26px] font-medium leading-[1.5] tracking-[-0.01em] text-white">
             {complaint?.value || "Not recorded"}
           </p>
-          <p className="mt-1.5 text-[13px] leading-5 text-white/75">
+          <p className="mt-1.5 text-sm leading-[1.5] text-[#F0D9E5]">
             {complaint?.description || "Confirm the concern with the patient."}
           </p>
         </div>
         {onConsultation && (
           <Button
             variant="outline"
-            className="h-10 shrink-0 rounded-xl border-2 border-white/45 bg-transparent px-4 text-sm font-semibold text-white hover:bg-white/10 hover:text-white"
+            className="h-11 shrink-0 rounded-[14px] border border-white/50 bg-transparent px-[18px] text-[15px] font-semibold text-white hover:bg-white/10 hover:text-white"
             onClick={onConsultation}
             data-testid="pregnancy-edit-complaint"
           >
@@ -202,24 +202,24 @@ export function PregnancyPreVisit({
         )}
       </section>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-saivie-border bg-saivie-ivory px-4 py-4 text-saivie-plum shadow-[0_8px_24px_rgba(65,38,55,0.05)] sm:px-6 sm:py-5">
+      <section className="flex flex-col gap-3 rounded-[28px] border border-[#EDE6D8] bg-[#FEFAF6] px-5 py-5 text-[#2A2622] shadow-[0_8px_24px_rgba(65,38,55,0.05)] sm:px-8 sm:py-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#21241F] text-white">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#252822] text-white">
               <Sparkles className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#6E415F]">
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7A4A6B]">
                 Clinical copilot · 10-second brief
               </p>
-              <h2 className="text-xl font-medium leading-7 text-saivie-plum">
+              <h2 className="font-[Fraunces,Georgia,serif] text-[26px] font-medium leading-[1.5] tracking-[-0.01em] text-[#2A2622]">
                 Before you walk in
               </h2>
             </div>
           </div>
           {onConsultation && (
             <Button
-              className="h-10 rounded-xl bg-[#21241F] px-4 text-sm font-semibold text-white hover:bg-[#3C3F3A]"
+              className="h-12 rounded-2xl bg-[#252822] px-7 text-[17px] font-semibold text-white hover:bg-[#3C3F3A]"
               onClick={onConsultation}
             >
               Open consultation →
@@ -227,10 +227,10 @@ export function PregnancyPreVisit({
           )}
         </div>
 
-        <ul className="space-y-3 text-[15px] leading-6 text-saivie-plum">
+        <ul className="space-y-3.5 text-lg leading-[1.5] text-[#2A2622]">
           <li className="flex items-start gap-3">
             <span
-              className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#C64F45]"
+              className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#D9486B]"
               aria-hidden="true"
             />
             <span>
@@ -326,14 +326,14 @@ export function PregnancyPreVisit({
           ].map(([label, value]) => (
             <span
               key={label}
-              className="rounded-full border border-saivie-border bg-[#F4E9EF] px-2.5 py-1 text-[11px] leading-4 text-saivie-plum"
+              className="rounded-full border border-[#EDE6D8] bg-[#F4E8EE] px-3 py-1 text-[13px] leading-5 text-[#6A3B5C]"
             >
               <span className="font-semibold">{label}</span> · {value}
             </span>
           ))}
         </div>
 
-        <p className="border-t border-saivie-border pt-2 text-[11px] leading-4 text-saivie-plum/70">
+        <p className="border-t border-[#EDE6D8] pt-3 text-[13px] leading-[1.5] text-[#6E655F]">
           Suggestions require clinician review. Nothing is added to the record
           without your approval.
         </p>
@@ -347,7 +347,7 @@ export function PregnancyPreVisit({
               <Button
                 variant="link"
                 size="sm"
-                className="h-auto p-0 text-[13px] font-semibold text-[#6E415F]"
+                className="h-auto p-0 text-[15px] font-semibold text-[#7A4A6B]"
                 onClick={onViewHistory}
               >
                 All results →
@@ -355,7 +355,7 @@ export function PregnancyPreVisit({
             ) : undefined
           }
         >
-          <p className="text-xs leading-4 text-saivie-plum/70">
+          <p className="text-sm leading-[1.5] text-[#6E655F]">
             {investigations[0]?.date
               ? `${displayDate(investigations[0].date)} · `
               : ""}
@@ -376,17 +376,17 @@ export function PregnancyPreVisit({
                 return (
                   <li
                     key={investigation.id}
-                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 ${
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
                       hasFlag
-                        ? "border-[#E6B8AF] bg-[#F7E2DD]"
-                        : "border-saivie-border bg-[#FEF9F5]"
+                        ? "border-[#EFC7BF] bg-[#F8E6E1]"
+                        : "border-[#EDE6D8] bg-[#FEFAF6]"
                     }`}
                   >
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold leading-5 text-saivie-plum">
+                      <p className="text-[17px] font-semibold leading-6 text-[#2A2622]">
                         {investigation.testName}
                       </p>
-                      <p className="mt-0.5 text-xs leading-4 text-saivie-plum/70">
+                      <p className="mt-0.5 text-[13px] leading-5 text-[#6E655F]">
                         {investigation.referenceRange
                           ? `Ref ${investigation.referenceRange} · `
                           : ""}
@@ -394,13 +394,15 @@ export function PregnancyPreVisit({
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-semibold leading-5 text-saivie-plum">
+                      <p className="text-[17px] font-semibold leading-6 text-[#2A2622]">
                         {investigation.value}
                       </p>
                       {investigation.status && (
                         <p
-                          className={`mt-0.5 text-[10px] font-bold uppercase tracking-wide ${
-                            hasFlag ? "text-[#873C35]" : "text-saivie-plum/70"
+                          className={`mt-1 inline-block rounded-full px-2.5 py-[3px] text-xs font-bold uppercase ${
+                            hasFlag
+                              ? "bg-[#974946] text-white"
+                              : "bg-[#E5F6ED] text-[#0E6B47]"
                           }`}
                         >
                           {investigation.status}
@@ -427,7 +429,7 @@ export function PregnancyPreVisit({
               <Button
                 variant="link"
                 size="sm"
-                className="h-auto p-0 text-[13px] font-semibold text-[#6E415F]"
+                className="h-auto p-0 text-[15px] font-semibold text-[#7A4A6B]"
                 onClick={onViewHistory}
               >
                 All medicines →
@@ -435,25 +437,25 @@ export function PregnancyPreVisit({
             ) : undefined
           }
         >
-          <div className="rounded-xl bg-[#FFF7E8] px-3 py-2 text-sm leading-5 text-[#7A4700]">
+          <div className="rounded-[14px] border border-[#F3E3B8] bg-[#FFF8EA] px-3.5 py-2.5 text-[15px] font-medium leading-[1.5] text-[#7A4700]">
             Allergy: {allergies || "Not recorded"}
           </div>
           {activeMedications.length ? (
-            <ul className="divide-y divide-saivie-border">
+            <ul className="divide-y divide-[#EDE6D8]">
               {activeMedications.map((medicine) => (
                 <li
                   key={medicine.id}
                   className="flex flex-wrap items-center justify-between gap-3 py-3"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold leading-5 text-saivie-plum">
+                    <p className="text-[17px] font-semibold leading-6 text-[#2A2622]">
                       {[medicine.name, medicine.dose].filter(Boolean).join(" ")}
                     </p>
-                    <p className="mt-0.5 text-xs leading-4 text-saivie-plum/70">
+                    <p className="mt-0.5 text-[13px] leading-5 text-[#6E655F]">
                       {medicine.frequency || "Frequency not recorded"}
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#E5F6ED] px-2 py-0.5 text-[11px] font-semibold text-[#176B4B]">
+                  <span className="rounded-full bg-[#E5F6ED] px-2.5 py-0.5 text-[13px] font-semibold text-[#0E6B47]">
                     {medicine.status || "Active"}
                   </span>
                 </li>
@@ -482,7 +484,7 @@ export function PregnancyPreVisit({
               <Button
                 variant="link"
                 size="sm"
-                className="h-auto p-0 text-[13px] font-semibold text-[#6E415F]"
+                className="h-auto p-0 text-[15px] font-semibold text-[#7A4A6B]"
                 onClick={onViewHistory}
               >
                 View full history →
@@ -493,10 +495,10 @@ export function PregnancyPreVisit({
           <div className="grid gap-6 sm:grid-cols-2">
             {historySections.map(({ label, field }) => (
               <div key={label}>
-                <p className="text-xs font-semibold tracking-[0.08em] text-saivie-plum/70">
+                <p className="text-xs font-semibold tracking-[0.14em] text-[#6E655F]">
                   {label}
                 </p>
-                <p className="mt-1.5 text-sm font-semibold leading-5 text-saivie-plum">
+                <p className="mt-2 inline-block rounded-full bg-[#F8E6E1] px-3.5 py-1 text-[15px] font-semibold leading-[1.5] text-[#974946]">
                   {field?.value || "Not recorded"}
                 </p>
                 {field?.description && (
@@ -507,7 +509,7 @@ export function PregnancyPreVisit({
               </div>
             ))}
           </div>
-          <dl className="grid gap-x-5 gap-y-4 border-t border-saivie-border pt-4 sm:grid-cols-2">
+          <dl className="grid gap-x-5 gap-y-4 border-t border-[#EDE6D8] pt-4 sm:grid-cols-2">
             <SmallField field={gravidaParity} />
             <SmallField field={marriedSince} />
             <SmallField field={contraception} />
@@ -522,7 +524,7 @@ export function PregnancyPreVisit({
               field={{ label: "Cycle length", value: dating.cycleLength }}
             />
           </dl>
-          <p className="rounded-xl bg-[#F8F3E4] px-3 py-2 text-xs leading-4 text-saivie-plum/70">
+          <p className="rounded-[14px] bg-[#F8F3E4] px-3.5 py-2.5 text-[13px] leading-[1.5] text-[#6E655F]">
             {dating.explanation}
           </p>
         </SummaryCard>
@@ -530,7 +532,7 @@ export function PregnancyPreVisit({
         <SummaryCard
           title="Care team"
           action={
-            <span className="rounded-full bg-[#FFF7E8] px-2 py-0.5 text-[11px] font-semibold text-[#7A4700]">
+            <span className="text-sm font-semibold text-[#9A5A00]">
               {missingCount ? `${missingCount} open` : "Up to date"}
             </span>
           }
@@ -572,7 +574,7 @@ export function PregnancyPreVisit({
             </div>
           )}
           {priorityItems.length ? (
-            <ul className="divide-y divide-saivie-border">
+            <ul className="divide-y divide-[#EDE6D8]">
               {priorityItems.map((item) => (
                 <li
                   key={item.label}
