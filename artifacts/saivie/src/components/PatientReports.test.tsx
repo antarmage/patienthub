@@ -2,7 +2,29 @@ import React from "react";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { PatientReportsList, reportFileLink, reportKind } from "./PatientReports";
+import { fetchReportFile, PatientReportsList, reportFileLink, reportKind } from "./PatientReports";
+
+test("stored reports use the staff token and reject failed file responses", async (t) => {
+  const oldWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const oldStorage = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { location: { href: "https://example.test/clinician", origin: "https://example.test" } } });
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: () => "staff-token" } });
+  t.after(() => {
+    if (oldWindow) Object.defineProperty(globalThis, "window", oldWindow); else Reflect.deleteProperty(globalThis, "window");
+    if (oldStorage) Object.defineProperty(globalThis, "sessionStorage", oldStorage); else Reflect.deleteProperty(globalThis, "sessionStorage");
+  });
+  const request = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(new Headers(init?.headers).get("Authorization"), "Bearer staff-token");
+    return new Response("report bytes", { headers: { "Content-Type": "application/pdf" } });
+  });
+  const signal = new AbortController().signal;
+  assert.equal(await (await fetchReportFile("/api/patients/7/documents/3/file", signal)).text(), "report bytes");
+  assert.equal(request.mock.calls.length, 1);
+  request.mock.mockImplementation(async () => new Response('{"error":"Forbidden"}', { status: 403 }));
+  await assert.rejects(fetchReportFile("/api/patients/7/documents/3/file", signal), /Could not open/);
+  request.mock.mockImplementation(async () => new Response("<html></html>", { headers: { "Content-Type": "text/html" } }));
+  await assert.rejects(fetchReportFile("/api/patients/7/documents/3/file", signal), /did not return a report file/);
+});
 
 test("reportKind recognises lab and USG documents only", () => {
   assert.equal(reportKind({ type: "Lab Report", category: "blood" }), "Lab");

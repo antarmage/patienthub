@@ -39,6 +39,7 @@ import { insertPatientSchema, parseCallDate, prescriptionDueDate } from "@worksp
 import { calculateInvoiceQuote } from "../prime-pricing";
 import { registerOcrRoutes, registerPrescriptionReadingRoutes, scanClinicalDocument } from "../replit_integrations/ocr";
 import { OcrError } from "../replit_integrations/ocr/document";
+import { logger } from "../lib/logger";
 import { extractReportRows, registerReportOcrOriginalRoute } from "../report-ocr";
 import { registerLocalReportRoutes } from "../local-reports";
 import { createLocalReportStore } from "../local-report-store";
@@ -2971,14 +2972,15 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
     const file = Number.isInteger(fileId) && fileId > 0 ? await storage.getPatientDocument(fileId) : undefined;
     if (!file || file.patientId !== id) return res.status(404).json({ error: "No stored file for this document" });
     res.setHeader("Cache-Control", "private, no-store");
-    if (file.s3Key) {
-      try {
-        return res.redirect(302, await getPresignedDownloadUrl(file.s3Key));
-      } catch {
-        return res.status(502).json({ error: "Failed to generate download URL" });
-      }
+    if (!file.s3Key && !file.fileData) return res.status(404).json({ error: "No stored file for this document" });
+    let bytes: Buffer;
+    try {
+      bytes = file.s3Key ? await readS3ObjectAsBuffer(file.s3Key, 10 * 1024 * 1024)
+        : Buffer.from(String(file.fileData).replace(/^data:[^;]+;base64,/, ""), "base64");
+    } catch (error) {
+      logger.error({ errorType: error instanceof Error ? error.name : "Unknown" }, "Failed to load report file");
+      return res.status(502).json({ error: "Failed to load report file" });
     }
-    if (!file.fileData) return res.status(404).json({ error: "No stored file for this document" });
     // Only render known-safe types inline; anything else downloads so it can't run as HTML on our origin.
     const inlineTypes = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
     const mime = file.mimeType && inlineTypes.includes(file.mimeType) ? file.mimeType : "application/octet-stream";
@@ -2986,7 +2988,7 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
     res.setHeader("Content-Type", mime);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Disposition", `${mime === "application/octet-stream" ? "attachment" : "inline"}; filename="${safeName}"`);
-    res.send(Buffer.from(String(file.fileData).replace(/^data:[^;]+;base64,/, ""), "base64"));
+    res.send(bytes);
   });
 
   app.patch("/api/documents/:id", async (req, res) => {

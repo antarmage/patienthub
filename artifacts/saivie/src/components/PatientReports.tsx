@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ExternalLink, Eye, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { authenticatedFetch } from "@/lib/authenticatedFetch";
 import { RecordScenarioIllustration } from "./RecordScenarioIllustration";
 
 type AnyRecord = Record<string, any>;
@@ -32,9 +33,44 @@ function formatDate(value: unknown): string {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 }
 
+export async function fetchReportFile(url: string, signal: AbortSignal): Promise<Blob> {
+  const response = await authenticatedFetch(url, { signal });
+  if (!response.ok) throw new Error(response.status === 401 ? "Your session has expired. Please sign in again." : "Could not open the report. Check your access and try again.");
+  const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (!contentType || !["application/pdf", "image/jpeg", "image/png", "image/webp", "application/octet-stream"].includes(contentType)) {
+    throw new Error("The server did not return a report file.");
+  }
+  return response.blob();
+}
+
 export function ReportViewButton({ patientId, doc, className = "" }: { patientId: number | string | null | undefined; doc: AnyRecord; className?: string }) {
   const [open, setOpen] = useState(false);
+  const [fileUrl, setFileUrl] = useState("");
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const link = reportFileLink(patientId, doc);
+  const localUrl = link && !link.external ? link.url : null;
+  useEffect(() => {
+    if (!open || !localUrl) return;
+    const controller = new AbortController();
+    let objectUrl = "";
+    setFileUrl("");
+    setError("");
+    void (async () => {
+      try {
+        const file = await fetchReportFile(localUrl, controller.signal);
+        if (controller.signal.aborted) return;
+        objectUrl = URL.createObjectURL(file);
+        setFileUrl(objectUrl);
+      } catch (issue) {
+        if (!controller.signal.aborted) setError(issue instanceof Error ? issue.message : "Could not open the report. Please try again.");
+      }
+    })();
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [open, localUrl, attempt]);
   if (!link) return null;
   const testId = `button-view-report-${doc.id}`;
   if (link.external) {
@@ -53,11 +89,13 @@ export function ReportViewButton({ patientId, doc, className = "" }: { patientId
         <DialogContent aria-describedby={undefined} className="flex h-[90vh] max-w-5xl flex-col gap-2 p-3">
           <DialogHeader className="flex-row items-center justify-between gap-2 space-y-0 pr-8">
             <DialogTitle className="truncate text-sm">{doc.name || "Report"}</DialogTitle>
-            <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs text-saivie-teal hover:underline">
+            {fileUrl && <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1 text-xs text-saivie-teal hover:underline">
               <ExternalLink className="h-3 w-3" /> New tab
-            </a>
+            </a>}
           </DialogHeader>
-          {open && <iframe src={link.url} title={doc.name || "Report"} className="min-h-0 w-full flex-1 rounded border border-saivie-border bg-white" data-testid="report-viewer-frame" />}
+          {error ? <div role="alert" className="text-sm text-rose-700">{error} <button type="button" className="underline" onClick={() => setAttempt((value) => value + 1)}>Retry</button></div>
+            : !fileUrl ? <p role="status" className="text-sm">Loading report...</p>
+            : <iframe src={fileUrl} title={doc.name || "Report"} className="min-h-0 w-full flex-1 rounded border border-saivie-border bg-white" data-testid="report-viewer-frame" />}
         </DialogContent>
       </Dialog>
     </>
