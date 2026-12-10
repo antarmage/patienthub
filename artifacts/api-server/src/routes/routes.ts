@@ -3691,7 +3691,7 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
 
       const allDocs = await storage.getDocuments(patientId);
       const labDocs = allDocs.filter((d: any) =>
-        d.category === "Lab Report" &&
+        (d.category === "Lab Report" || d.type === "Lab Report" || d.category === "blood") &&
         (d.metadata?.driveFileId || d.metadata?.patientDocumentId),
       );
 
