@@ -108,14 +108,22 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
           </div>
         );
       case "kit":
-        if (!medical) return <p className="text-sm text-[#6E655F]">Only needed for the medical method.</p>;
         return (
           <div className="space-y-2">
             <p className="text-sm text-[#6E655F]">Doses and timing come from your Termination Medicine SOP. Tap to add or remove; each one is added to the prescription.</p>
+            {!medical && (
+              <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#D9A441] bg-[#FFF8E8] p-3">
+                <p className="text-sm text-[#7A4B0E]">The kit is only used for the medical method. {plan.method ? `She has chosen: ${plan.method}.` : "No method chosen yet."}</p>
+                <Chip active={false} label="Choose medical method" onClick={() => patch({ method: "Medical" })} />
+              </div>
+            )}
+            {medical && kit.length > 1 && plan.kit.length < kit.length && (
+              <Chip active={false} label="Add all kit doses" onClick={() => patch({ kit: kit.map((item) => item.key) })} />
+            )}
             {kit.length === 0 && <p className="text-sm text-[#6E655F]">No kit medicines in the SOP yet. Add them in Settings.</p>}
             {kit.map((item) => (
-              <button key={item.key} type="button" aria-pressed={plan.kit.includes(item.key)} onClick={() => patch({ kit: toggle(plan.kit, item.key) })}
-                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${plan.kit.includes(item.key) ? "border-[#B99AAF] bg-[#F4E8EE]" : "border-[#E6DECF] bg-white"}`}>
+              <button key={item.key} type="button" disabled={!medical} aria-pressed={plan.kit.includes(item.key)} onClick={() => patch({ kit: toggle(plan.kit, item.key) })}
+                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs disabled:opacity-50 ${plan.kit.includes(item.key) ? "border-[#B99AAF] bg-[#F4E8EE]" : "border-[#E6DECF] bg-white"}`}>
                 <span><span className="block font-semibold text-saivie-plum">{item.name}</span>
                   <span className="text-[11px] text-[#6E655F]">{[item.dose, item.route, item.timing].filter(Boolean).join(" · ") || "Dose not set in SOP"}</span></span>
                 {plan.kit.includes(item.key) && <Check className="h-4 w-4 shrink-0" />}
