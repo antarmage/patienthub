@@ -573,6 +573,7 @@ export default function ClinicianPortal() {
   const [noReasonRedFlags, setNoReasonRedFlags] = useState(false);
   const [dischargeAttributes, setDischargeAttributes] = useState<Record<string, string>>({});
   const [dischargeRisks, setDischargeRisks] = useState<string[]>([]);
+  const [pregnancyPlanChoice, setPregnancyPlanChoice] = useState<'continue' | 'terminate' | null>(null);
   const [endoAttributes, setEndoAttributes] = useState<Record<string, string>>({});
   const [endoHistory, setEndoHistory] = useState<string[]>([]);
   const [endometriosisEdits, setEndometriosisEdits] = useState<{ key: string; value: EndometriosisExam } | null>(null);
@@ -1641,7 +1642,8 @@ export default function ClinicianPortal() {
   const isPerimenopauseConsultation = !showPregnancyContext && !isPostpartumConsultation && !isPcosConsultation &&
     /peri.?menopaus|menopaus|climacteric/i.test([selectedPatient?.type, selectedPatient?.mode, activeAppointment?.reason, activeAppointment?.chiefComplaint, selectedPatient?.appointmentChiefComplaint].join(' '));
   const isTerminationConsultation = !isPostpartumConsultation && !isPcosConsultation && !isPerimenopauseConsultation &&
-    /terminat|(?:end|ending) (?:the|her) pregnancy|abortion|\bMTP\b/i.test([selectedPatient?.appointmentChiefComplaint, activeAppointment?.reason, activeAppointment?.chiefComplaint, soapSubjectiveDraft].join(' '));
+    (pregnancyPlanChoice === 'terminate' || (pregnancyPlanChoice !== 'continue' &&
+    /terminat|(?:end|ending) (?:the|her) pregnancy|abortion|\bMTP\b/i.test([selectedPatient?.appointmentChiefComplaint, activeAppointment?.reason, activeAppointment?.chiefComplaint, soapSubjectiveDraft].join(' '))));
   const isDischargeConsultation = !showPregnancyContext && !isPostpartumConsultation && !isPcosConsultation && !isPerimenopauseConsultation && !isTerminationConsultation &&
     /discharge|leucorrh/i.test([selectedPatient?.appointmentChiefComplaint, activeAppointment?.reason, activeAppointment?.chiefComplaint, soapSubjectiveDraft].join(' '));
   const isEndometriosisConsultation = !showPregnancyContext && !isPostpartumConsultation && !isPcosConsultation && !isPerimenopauseConsultation && !isTerminationConsultation && !isDischargeConsultation &&
@@ -2143,6 +2145,7 @@ export default function ClinicianPortal() {
     setPerimenopauseEdits(null);
     setTerminationEdits(null);
     setDischargeEdits(null);
+    setPregnancyPlanChoice(null);
     setEndoAttributes({});
     setEndoHistory([]);
     setEndometriosisEdits(null);
@@ -5670,12 +5673,26 @@ export default function ClinicianPortal() {
                                     {duration}{reasonDuration === duration && <Check className="ml-1 inline h-3 w-3" />}
                                   </button>
                                 ))}
-                                {showPregnancyContext && !isTerminationConsultation && (
-                                  <button type="button" data-testid="button-consultation-wants-termination"
-                                    onClick={() => { setSoapSubjectiveDraft((current) => current.trim() ? `${current.trim()}\nWants to discuss ending the pregnancy.` : 'Wants to discuss ending the pregnancy.'); setReasonConfirmed(false); }}
-                                    className="ml-auto min-h-11 rounded-[14px] border border-white/40 px-3 text-sm font-semibold text-white hover:bg-white/10">
-                                    Wants to end the pregnancy
-                                  </button>
+                                                                {showPregnancyContext && (
+                                  <div role="group" aria-label="Pregnancy plan" data-testid="toggle-pregnancy-plan" className="ml-auto flex rounded-[14px] border border-white/40 p-0.5">
+                                    {([['continue', 'Continue pregnancy'], ['terminate', 'Termination']] as const).map(([choice, label]) => {
+                                      const active = choice === 'terminate' ? isTerminationConsultation : !isTerminationConsultation;
+                                      return (
+                                        <button key={choice} type="button" aria-pressed={active}
+                                          onClick={() => {
+                                            setPregnancyPlanChoice(choice);
+                                            setReasonConfirmed(false);
+                                            const sentence = /\n?Wants to discuss ending the pregnancy\.?/i;
+                                            setSoapSubjectiveDraft((current) => choice === 'terminate'
+                                              ? (sentence.test(current) ? current : current.trim() ? `${current.trim()}\nWants to discuss ending the pregnancy.` : 'Wants to discuss ending the pregnancy.')
+                                              : current.replace(sentence, '').trim());
+                                          }}
+                                          className={`min-h-10 rounded-[11px] px-3 text-sm font-semibold ${active ? 'bg-[#FEFAF6] text-[#4A2A40]' : 'text-white hover:bg-white/10'}`}>
+                                          {label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
                                 )}
                               </div>
                             </section>
