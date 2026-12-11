@@ -20,6 +20,7 @@ import { ReportReadingButton } from "@/components/ReportReadingButton";
 import { useToast } from "@/hooks/use-toast";
 import { VaccinationScheduleSettings } from "@/components/VaccinationScheduleSettings";
 import { PregnancyInvestigationSopSettings } from "@/components/PregnancyInvestigationSopSettings";
+import { TerminationMedicineSopSettings } from "@/components/TerminationMedicineSopSettings";
 import { ReceptionAccessSettings } from "@/components/ReceptionAccessSettings";
 import { PortalNavigation } from "@/components/PortalNavigation";
 import ProgramManager from "@/components/ProgramManager";
@@ -4621,6 +4622,14 @@ export default function ClinicianPortal() {
                             >
                                <Microscope className="w-4 h-4 mr-3" /> Pregnancy Investigation SOP
                             </Button>
+                            <Button
+                               variant="ghost"
+                               className={`w-full justify-start font-medium ${activeSettingsTab === 'termination-medicine-sop' ? 'bg-saivie-sage text-saivie-plum' : 'text-saivie-plum hover:text-saivie-plum'}`}
+                               onClick={() => setActiveSettingsTab('termination-medicine-sop')}
+                               data-testid="button-termination-medicine-sop-settings"
+                            >
+                               <Pill className="w-4 h-4 mr-3" /> Termination Medicine SOP
+                            </Button>
                             <Button variant="ghost" className={`w-full justify-start ${activeSettingsTab === 'reception-access' ? 'bg-saivie-sage text-saivie-plum' : 'text-saivie-plum'}`} onClick={() => setActiveSettingsTab('reception-access')} data-testid="button-reception-access-settings">
                                <Users className="w-4 h-4 mr-3" /> Receptionist permissions
                             </Button>
@@ -5078,6 +5087,7 @@ export default function ClinicianPortal() {
                       )}
                       {activeSettingsTab === 'vaccination-schedules' && <VaccinationScheduleSettings />}
                       {activeSettingsTab === 'pregnancy-investigation-sop' && <PregnancyInvestigationSopSettings />}
+                      {activeSettingsTab === 'termination-medicine-sop' && <TerminationMedicineSopSettings />}
                    </div>
                 </div>
              </div>
