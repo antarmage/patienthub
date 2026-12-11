@@ -20,7 +20,7 @@ const toggle = (list: string[], value: string) => list.includes(value) ? list.fi
 function Chip({ active, label, onClick, disabled }: { active: boolean; label: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button type="button" aria-pressed={active} disabled={disabled} onClick={onClick}
-      className={`min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${active ? "border-[#B99AAF] bg-[#F4E8EE] text-[#6A3B5C]" : "border-[#E6DECF] bg-white text-saivie-plum hover:bg-saivie-surface-muted"}`}>
+      className={`min-h-11 rounded-full border px-4 text-sm transition-colors disabled:opacity-50 ${active ? "border-[#6A3B5C] bg-[#F3E9EF] font-semibold text-[#4A2A40]" : "border-[#E6DECF] bg-white text-saivie-plum hover:bg-saivie-surface-muted"}`}>
       {active && <Check className="mr-1 inline h-3.5 w-3.5" />}{label}
     </button>
   );
@@ -29,7 +29,7 @@ function Chip({ active, label, onClick, disabled }: { active: boolean; label: st
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6E655F]">{title}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-[#6E655F]">{title}</p>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   );
@@ -57,7 +57,7 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
       case "eligibility":
         return (
           <div className="space-y-2">
-            <p className="text-xs text-[#6E655F]">Filled from the Exam screen. Change it there. Gestation limit and history answers are yours to confirm.</p>
+            <p className="text-sm text-[#6E655F]">Filled from the Exam screen. Change it there. Gestation limit and history answers are yours to confirm.</p>
             <dl className="grid gap-2 sm:grid-cols-2">
               {eligibility.map((row) => (
                 <div key={row.label} className={`rounded-xl border px-3 py-2 ${row.alert ? "border-[#E0B4A8] bg-[#FBEDE8]" : "border-[#E6DECF] bg-white"}`}>
@@ -100,7 +100,7 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
       case "consent":
         return (
           <div className="space-y-2">
-            <p className="text-xs text-[#6E655F]">Read the wording from your SOP with her, then she signs on paper or tablet. Record it here once signed.</p>
+            <p className="text-sm text-[#6E655F]">Read the wording from your SOP with her, then she signs on paper or tablet. Record it here once signed.</p>
             {sop.consentNote && <p className="rounded-xl border border-[#E6DECF] bg-white p-3 text-xs text-saivie-plum">{sop.consentNote}</p>}
             <Chip active={plan.consentSigned} disabled={!plan.method || plan.method === "Take time to decide"}
               label={plan.consentSigned ? "Consent signed" : "Mark consent as signed"} onClick={() => patch({ consentSigned: !plan.consentSigned })} />
@@ -108,11 +108,11 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
           </div>
         );
       case "kit":
-        if (!medical) return <p className="text-xs text-[#6E655F]">Only needed for the medical method.</p>;
+        if (!medical) return <p className="text-sm text-[#6E655F]">Only needed for the medical method.</p>;
         return (
           <div className="space-y-2">
-            <p className="text-xs text-[#6E655F]">Doses and timing come from your Termination Medicine SOP. Tap to add or remove; each one is added to the prescription.</p>
-            {kit.length === 0 && <p className="text-xs text-[#6E655F]">No kit medicines in the SOP yet. Add them in Settings.</p>}
+            <p className="text-sm text-[#6E655F]">Doses and timing come from your Termination Medicine SOP. Tap to add or remove; each one is added to the prescription.</p>
+            {kit.length === 0 && <p className="text-sm text-[#6E655F]">No kit medicines in the SOP yet. Add them in Settings.</p>}
             {kit.map((item) => (
               <button key={item.key} type="button" aria-pressed={plan.kit.includes(item.key)} onClick={() => patch({ kit: toggle(plan.kit, item.key) })}
                 className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${plan.kit.includes(item.key) ? "border-[#B99AAF] bg-[#F4E8EE]" : "border-[#E6DECF] bg-white"}`}>
@@ -126,8 +126,8 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
       case "supportive":
         return (
           <div className="space-y-2">
-            <p className="text-xs text-[#6E655F]">Doses come from the SOP. Tap to add or remove.</p>
-            {supportive.length === 0 && <p className="text-xs text-[#6E655F]">No supportive tablets in the SOP yet.</p>}
+            <p className="text-sm text-[#6E655F]">Doses come from the SOP. Tap to add or remove.</p>
+            {supportive.length === 0 && <p className="text-sm text-[#6E655F]">No supportive tablets in the SOP yet.</p>}
             {supportive.map((item) => (
               <button key={item.key} type="button" aria-pressed={plan.supportive.includes(item.key)} onClick={() => patch({ supportive: toggle(plan.supportive, item.key) })}
                 className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${plan.supportive.includes(item.key) ? "border-[#B99AAF] bg-[#F4E8EE]" : "border-[#E6DECF] bg-white"}`}>
@@ -164,48 +164,56 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
     }
   };
 
+  const current = terminationPlanSteps.find((step) => step.id === open) ?? terminationPlanSteps[0];
+  const status = plan.steps[current.id];
+  const subtitle = (id: TerminationPlanStepId, hint: string) => id === "counselling" ? (plan.method || "Not chosen yet") : hint;
+  const pill = status === "done" ? "border-[#9CC6A5] bg-[#E4F1E6] text-[#2F6B3B]" : status === "skipped" ? "border-[#D8D0C4] bg-[#EFE9E1] text-[#6E655F]" : "border-[#D9A441] bg-[#FFF8E8] text-[#7A4B0E]";
+
   return (
-    <section className="space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Early pregnancy termination plan" data-testid="termination-plan">
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6E655F]">SOP · from your clinic</p>
-          <h3 className="text-sm font-semibold text-saivie-plum">Early pregnancy termination</h3>
+    <div className="grid min-w-0 gap-3 lg:grid-cols-[300px_minmax(0,1fr)]" data-testid="termination-plan" aria-label="Early pregnancy termination plan">
+      <nav className="space-y-2" aria-label="SOP steps">
+        <div className="rounded-2xl bg-[#F3E9EF] p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6A3B5C]">SOP · from your clinic</p>
+          <h3 className="mt-0.5 font-serif text-lg font-semibold text-saivie-plum">Early pregnancy termination</h3>
+          <p className="mt-1 text-xs text-[#6E655F]">You start each step when you choose · {terminationDoneCount(plan)} of {terminationPlanSteps.length} done</p>
         </div>
-        <p className="text-xs text-saivie-plum">You start each step when you choose · {terminationDoneCount(plan)} of {terminationPlanSteps.length} done</p>
-      </header>
-      {terminationPlanSteps.map((step, index) => {
-        const status = plan.steps[step.id];
-        const isOpen = open === step.id;
-        return (
-          <div key={step.id} className="rounded-xl border border-[#E6DECF] bg-[#FFFBF7]">
-            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : step.id)}
-              className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left">
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-saivie-plum">{index + 1}. {step.label}</span>
-                <span className="block text-[11px] text-[#6E655F]">{step.hint}</span>
+        {terminationPlanSteps.map((step, index) => {
+          const state = plan.steps[step.id];
+          const active = current.id === step.id;
+          return (
+            <button key={step.id} type="button" aria-pressed={active} onClick={() => setOpen(step.id)}
+              className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border bg-[#FFFBF7] px-3 py-2 text-left ${active ? "border-2 border-[#6A3B5C]" : "border-[#E6DECF]"}`}>
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${state === "done" ? "border-[#2F6B3B] bg-[#2F6B3B] text-white" : "border-[#D8D0C4] text-[#6E655F]"}`}>
+                {state === "done" ? <Check className="h-3.5 w-3.5" /> : index + 1}
               </span>
-              <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${status === "done" ? "bg-[#E4F1E6] text-[#2F6B3B]" : status === "skipped" ? "bg-[#EFE9E1] text-[#6E655F]" : "bg-white text-[#6E655F]"}`}>
-                {status === "done" ? "Done" : status === "skipped" ? "Skipped" : "Not started"}
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-saivie-plum">{step.label}</span>
+                <span className="block truncate text-xs text-[#6E655F]">{state === "skipped" ? "Skipped" : subtitle(step.id, step.hint)}</span>
               </span>
             </button>
-            {isOpen && (
-              <div className="space-y-3 border-t border-[#E6DECF] px-3 py-3">
-                {body(step.id)}
-                <div className="flex justify-end gap-2">
-                  {status ? (
-                    <button type="button" onClick={() => setStep(step.id, undefined)} className="min-h-11 rounded-xl border border-[#E6DECF] px-3 text-xs font-semibold text-saivie-plum">Undo</button>
-                  ) : (
-                    <>
-                      <button type="button" onClick={() => setStep(step.id, "skipped")} className="min-h-11 rounded-xl border border-[#E6DECF] px-3 text-xs font-semibold text-saivie-plum">Skip</button>
-                      <button type="button" onClick={() => setStep(step.id, "done")} className="min-h-11 rounded-xl bg-[#252822] px-3 text-xs font-semibold text-white">Mark done</button>
-                    </>
-                  )}
-                </div>
-              </div>
+          );
+        })}
+      </nav>
+      <section className="min-w-0 rounded-3xl border border-saivie-border bg-[#FFFBF7] p-5" aria-label="Step">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h3 className="font-serif text-2xl font-semibold text-saivie-plum">{current.label}</h3>
+            <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${pill}`}>{status === "done" ? "Done" : status === "skipped" ? "Skipped" : "Not started"}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            {status ? (
+              <button type="button" onClick={() => setStep(current.id, undefined)} className="min-h-11 px-3 text-sm font-semibold text-[#6A3B5C] underline">Undo</button>
+            ) : (
+              <>
+                <button type="button" onClick={() => setStep(current.id, "skipped")} className="min-h-11 px-3 text-sm font-semibold text-[#6A3B5C] underline">Skip…</button>
+                <button type="button" onClick={() => { setStep(current.id, "done"); const next = terminationPlanSteps[terminationPlanSteps.findIndex((step) => step.id === current.id) + 1]; if (next) setOpen(next.id); }}
+                  className="min-h-11 rounded-full bg-[#252822] px-6 text-sm font-semibold text-white">Mark done</button>
+              </>
             )}
           </div>
-        );
-      })}
-    </section>
+        </header>
+        <div className="mt-5">{body(current.id)}</div>
+      </section>
+    </div>
   );
 }
