@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
-import type { TerminationSop } from "@/lib/terminationMedicineSop";
+import { terminationRoutes, type TerminationMedicine, type TerminationSop } from "@/lib/terminationMedicineSop";
 import {
   terminationDoneCount,
   terminationExplainedOptions,
@@ -9,6 +9,7 @@ import {
   terminationPlanSteps,
   terminationReasonOptions,
   terminationScanOptions,
+  withTerminationEdits,
   type TerminationPlanState,
   type TerminationPlanStepId,
 } from "@/lib/terminationPlan";
@@ -51,6 +52,32 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
   const kit = sop.medicines.filter((item) => item.category === "kit");
   const supportive = sop.medicines.filter((item) => item.category === "supportive");
   const medical = plan.method === "Medical";
+
+  const editField = (item: TerminationMedicine, field: "dose" | "route" | "timing", value: string) =>
+    patch({ edits: { ...plan.edits, [item.key]: { ...plan.edits[item.key], [field]: value } } });
+  const medicineRow = (base: TerminationMedicine, list: "kit" | "supportive", enabled: boolean) => {
+    const item = withTerminationEdits(base, plan);
+    const picked = plan[list].includes(base.key);
+    const input = "min-h-11 w-full rounded-xl border border-[#E6DECF] bg-white px-3 text-sm text-saivie-plum";
+    return (
+      <div key={base.key} className={`rounded-2xl border p-3 ${picked ? "border-[#6A3B5C] bg-[#F3E9EF]/50" : "border-[#E6DECF] bg-white"} ${enabled ? "" : "opacity-60"}`}>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-saivie-plum">{list === "supportive" && base.description ? `${base.description} · ${base.name}` : base.name}</p>
+          <Chip active={picked} disabled={!enabled} label={picked ? "On prescription" : "Add"} onClick={() => patch({ [list]: toggle(plan[list], base.key) })} />
+        </div>
+        <div className="mt-2 grid gap-2 sm:grid-cols-3">
+          <label className="text-[11px] font-semibold uppercase tracking-wide text-[#6E655F]">Dose
+            <input value={item.dose} disabled={!enabled} onChange={(event) => editField(base, "dose", event.target.value)} className={input} placeholder="e.g. 200 mg · 1 tab" /></label>
+          <label className="text-[11px] font-semibold uppercase tracking-wide text-[#6E655F]">Route
+            <select value={item.route} disabled={!enabled} onChange={(event) => editField(base, "route", event.target.value)} className={input}>
+              <option value="">Select</option>{terminationRoutes.map((route) => <option key={route} value={route}>{route}</option>)}
+            </select></label>
+          <label className="text-[11px] font-semibold uppercase tracking-wide text-[#6E655F]">Date &amp; time
+            <input value={item.timing} disabled={!enabled} onChange={(event) => editField(base, "timing", event.target.value)} className={input} placeholder="e.g. 11/12/26 · 9 am" /></label>
+        </div>
+      </div>
+    );
+  };
 
   const body = (id: TerminationPlanStepId) => {
     switch (id) {
@@ -110,7 +137,7 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
       case "kit":
         return (
           <div className="space-y-2">
-            <p className="text-sm text-[#6E655F]">Doses and timing come from your Termination Medicine SOP. Tap to add or remove; each one is added to the prescription.</p>
+            <p className="text-sm text-[#6E655F]">Prefilled from your Termination Medicine SOP. Edit the dose, route, date and time for this patient, then add it to the prescription.</p>
             {!medical && (
               <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[#D9A441] bg-[#FFF8E8] p-3">
                 <p className="text-sm text-[#7A4B0E]">The kit is only used for the medical method. {plan.method ? `She has chosen: ${plan.method}.` : "No method chosen yet."}</p>
@@ -121,29 +148,15 @@ export function TerminationPlan({ plan, onChange, consent, onConsentChange, sop,
               <Chip active={false} label="Add all kit doses" onClick={() => patch({ kit: kit.map((item) => item.key) })} />
             )}
             {kit.length === 0 && <p className="text-sm text-[#6E655F]">No kit medicines in the SOP yet. Add them in Settings.</p>}
-            {kit.map((item) => (
-              <button key={item.key} type="button" disabled={!medical} aria-pressed={plan.kit.includes(item.key)} onClick={() => patch({ kit: toggle(plan.kit, item.key) })}
-                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs disabled:opacity-50 ${plan.kit.includes(item.key) ? "border-[#B99AAF] bg-[#F4E8EE]" : "border-[#E6DECF] bg-white"}`}>
-                <span><span className="block font-semibold text-saivie-plum">{item.name}</span>
-                  <span className="text-[11px] text-[#6E655F]">{[item.dose, item.route, item.timing].filter(Boolean).join(" · ") || "Dose not set in SOP"}</span></span>
-                {plan.kit.includes(item.key) && <Check className="h-4 w-4 shrink-0" />}
-              </button>
-            ))}
+            {kit.map((item) => medicineRow(item, "kit", medical))}
           </div>
         );
       case "supportive":
         return (
           <div className="space-y-2">
-            <p className="text-sm text-[#6E655F]">Doses come from the SOP. Tap to add or remove.</p>
+            <p className="text-sm text-[#6E655F]">Prefilled from the SOP. Edit the dose and timing for this patient, then add it.</p>
             {supportive.length === 0 && <p className="text-sm text-[#6E655F]">No supportive tablets in the SOP yet.</p>}
-            {supportive.map((item) => (
-              <button key={item.key} type="button" aria-pressed={plan.supportive.includes(item.key)} onClick={() => patch({ supportive: toggle(plan.supportive, item.key) })}
-                className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs ${plan.supportive.includes(item.key) ? "border-[#B99AAF] bg-[#F4E8EE]" : "border-[#E6DECF] bg-white"}`}>
-                <span><span className="block font-semibold text-saivie-plum">{item.description || item.name}</span>
-                  <span className="text-[11px] text-[#6E655F]">{[item.name, item.dose, item.timing].filter(Boolean).join(" · ")}</span></span>
-                {plan.supportive.includes(item.key) && <Check className="h-4 w-4 shrink-0" />}
-              </button>
-            ))}
+            {supportive.map((item) => medicineRow(item, "supportive", true))}
           </div>
         );
       case "hospital":

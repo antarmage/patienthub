@@ -22,7 +22,7 @@ import { VaccinationScheduleSettings } from "@/components/VaccinationScheduleSet
 import { PregnancyInvestigationSopSettings } from "@/components/PregnancyInvestigationSopSettings";
 import { TerminationMedicineSopSettings } from "@/components/TerminationMedicineSopSettings";
 import { readTerminationSop } from "@/lib/terminationMedicineSop";
-import { emptyTerminationPlan, terminationConsentFromTaps, terminationPlanNote, terminationSopMedicine, type TerminationPlanState } from "@/lib/terminationPlan";
+import { emptyTerminationPlan, terminationConsentFromTaps, terminationPlanNote, terminationSopMedicine, withTerminationEdits, type TerminationPlanState } from "@/lib/terminationPlan";
 import { TerminationPlan, type EligibilityRow } from "@/components/TerminationPlan";
 import { ReceptionAccessSettings } from "@/components/ReceptionAccessSettings";
 import { PortalNavigation } from "@/components/PortalNavigation";
@@ -2384,8 +2384,8 @@ export default function ClinicianPortal() {
     const selected = new Set([...(next.method === 'Medical' ? next.kit : []), ...next.supportive]);
     const sopNames = new Set(sop.medicines.map((item) => item.name));
     const kept = consultationVisitMedicines.filter((medicine) => !sopNames.has(medicine.name));
-    const added = sop.medicines.filter((item) => selected.has(item.key)).map(terminationSopMedicine);
-    if (next.kit !== terminationPlan.kit || next.supportive !== terminationPlan.supportive || next.method !== terminationPlan.method) {
+    const added = sop.medicines.filter((item) => selected.has(item.key)).map((item) => terminationSopMedicine(withTerminationEdits(item, next)));
+    if (next.edits !== terminationPlan.edits || next.kit !== terminationPlan.kit || next.supportive !== terminationPlan.supportive || next.method !== terminationPlan.method) {
       setConsultationMedicines([...kept, ...added]);
     }
     const note = terminationPlanNote(next, consent);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { emptyTerminationPlan, terminationConsentFromTaps, terminationPlanNote, terminationSopMedicine } from "./terminationPlan.ts";
+import { emptyTerminationPlan, terminationConsentFromTaps, terminationPlanNote, terminationSopMedicine, withTerminationEdits } from "./terminationPlan.ts";
 import { defaultTerminationSop } from "./terminationMedicineSop.ts";
 
 test("consent note is built only from what was tapped", () => {
@@ -27,4 +27,11 @@ test("plan note carries the safety lines that print under advice", () => {
 test("SOP route and timing print in the prescription frequency column", () => {
   const misoprostol = defaultTerminationSop.medicines.find((item) => item.key === "mifegest-misoprostol-am")!;
   assert.equal(terminationSopMedicine(misoprostol).frequency, "Sublingual · Day 3 · 9 am");
+});
+
+test("doctor edits override the SOP dose and timing on the prescription line", () => {
+  const item = defaultTerminationSop.medicines.find((entry) => entry.key === "mifegest-misoprostol-am")!;
+  const edited = withTerminationEdits(item, { ...emptyTerminationPlan, edits: { [item.key]: { timing: "11/12/26 · 10 am", dose: "400 microgram" } } });
+  assert.equal(terminationSopMedicine(edited).frequency, "Sublingual · 11/12/26 · 10 am");
+  assert.equal(terminationSopMedicine(edited).dose, "400 microgram");
 });

@@ -28,6 +28,7 @@ export type TerminationPlanState = {
   consentSigned: boolean;
   kit: string[];
   supportive: string[];
+  edits: Record<string, { dose?: string; route?: string; timing?: string }>;
   warnings: string[];
   hospitalisation: boolean;
   scanIn: string;
@@ -37,7 +38,7 @@ export type TerminationPlanState = {
 
 export const emptyTerminationPlan: TerminationPlanState = {
   steps: {}, withinLimit: "", bleedingDisorder: "", illness: "", reasons: [], explained: [], method: "",
-  consentSigned: false, kit: [], supportive: [], warnings: [], hospitalisation: false,
+  consentSigned: false, kit: [], supportive: [], edits: {}, warnings: [], hospitalisation: false,
   scanIn: "", antiD: false, contraception: false,
 };
 
@@ -58,6 +59,10 @@ export function terminationConsentFromTaps(plan: TerminationPlanState): string {
     : plan.method === "Surgical (vacuum)" ? "She chose surgical (vacuum) termination."
       : "She has not chosen a method yet.";
   return [opening, ...explained, choice].join(" ");
+}
+
+export function withTerminationEdits(item: TerminationMedicine, plan: TerminationPlanState): TerminationMedicine {
+  return { ...item, ...plan.edits[item.key] };
 }
 
 export function terminationSopMedicine(item: TerminationMedicine) {
