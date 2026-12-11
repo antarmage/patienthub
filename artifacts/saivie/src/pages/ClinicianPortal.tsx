@@ -5670,6 +5670,13 @@ export default function ClinicianPortal() {
                                     {duration}{reasonDuration === duration && <Check className="ml-1 inline h-3 w-3" />}
                                   </button>
                                 ))}
+                                {showPregnancyContext && !isTerminationConsultation && (
+                                  <button type="button" data-testid="button-consultation-wants-termination"
+                                    onClick={() => { setSoapSubjectiveDraft((current) => current.trim() ? `${current.trim()}\nWants to discuss ending the pregnancy.` : 'Wants to discuss ending the pregnancy.'); setReasonConfirmed(false); }}
+                                    className="ml-auto min-h-11 rounded-[14px] border border-white/40 px-3 text-sm font-semibold text-white hover:bg-white/10">
+                                    Wants to end the pregnancy
+                                  </button>
+                                )}
                               </div>
                             </section>
 
