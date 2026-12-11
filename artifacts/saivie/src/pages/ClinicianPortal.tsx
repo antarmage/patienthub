@@ -2388,7 +2388,7 @@ export default function ClinicianPortal() {
     if (next.kit !== terminationPlan.kit || next.supportive !== terminationPlan.supportive || next.method !== terminationPlan.method) {
       setConsultationMedicines([...kept, ...added]);
     }
-    const note = terminationPlanNote(next, consent, sop.medicines);
+    const note = terminationPlanNote(next, consent);
     setSoapPlanDraft((current) => {
       const at = current.indexOf('Termination plan:');
       const base = (at >= 0 ? current.slice(0, at) : current).trimEnd();
@@ -6382,7 +6382,7 @@ export default function ClinicianPortal() {
                           <p className="mt-1 text-[10px] text-saivie-plum">Allergy: {planAllergies || 'Not recorded'}</p>
                           <div className="mt-4 space-y-3 text-xs text-saivie-plum">
                             <section><h3 className="text-[10px] font-semibold uppercase tracking-wide text-[#6A3B5C]">Rx · Medicines</h3>
-                              {consultationVisitMedicines.length ? <ul className="mt-1 space-y-1">{consultationVisitMedicines.map((item, index) => <li key={`${item.name}-${index}`}>{item.name} · {[item.dose, item.frequency, item.duration].filter(Boolean).join(' · ') || 'Details not recorded'}</li>)}</ul>
+                              {consultationVisitMedicines.length ? <ul className="mt-1 space-y-1">{consultationVisitMedicines.map((item, index) => <li key={`${item.name}-${index}`}>{item.name} · {[item.dose, item.frequency, item.duration].filter(Boolean).join(' · ') || 'Details not recorded'}{item.instructions ? ` · ${item.instructions}` : ''}</li>)}</ul>
                                 : <p className="mt-1">No prescription medicines recorded for this visit.</p>}
                             </section>
                             <section><h3 className="text-[10px] font-semibold uppercase tracking-wide text-[#6A3B5C]">Tests</h3><p className="mt-1">{orderedConsultationTests.join(' · ') || 'No tests selected'}</p></section>
