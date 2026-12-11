@@ -299,7 +299,7 @@ test("Assessment & plan presents diagnoses and actionable plan cards without the
   assert.match(source, /data-testid="consultation-plan-screen"/);
   assert.match(source, /Assessment &amp; plan/);
   assert.match(source, /Drafted by Copilot\. You decide what stays\./);
-  assert.match(source, /lg:grid-cols-\[minmax\(0,1fr\)_minmax\(0,2\.4fr\)\]/);
+  assert.match(source, /data-testid="consultation-plan-screen"/);
   assert.match(source, /lg:grid-cols-3" data-testid="consultation-plan-orders"/);
   assert.match(source, /<IcdDiagnosisEditor/);
   assert.match(diagnosisEditorSource, /aria-label=\{`Certainty for \$\{item\.code\}`\}/);

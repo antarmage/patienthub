@@ -234,7 +234,7 @@ export function PregnancyOverview({
     episodes[0];
   const today = indiaToday();
   const context = selected
-    ? episodeRecords(selected, appointments, visits, labs)
+    ? episodeRecords(selected, appointments, visits, labs, episodes)
     : { appointments: [], visits: [], labs: [] };
   const gestation = selected
     ? pregnancyGestation(selected.details, today)

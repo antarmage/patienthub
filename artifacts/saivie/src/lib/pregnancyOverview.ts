@@ -174,11 +174,26 @@ export function pregnancyGestation(
   };
 }
 
+// Auto-read labs not linked to any episode still belong to the current pregnancy once dated on or after its start.
+function unlinkedCurrentLab(
+  episode: PregnancyEpisode,
+  allEpisodes: PregnancyEpisode[],
+  lab: Record<string, unknown>,
+) {
+  if (episode.details.status !== "current") return false;
+  if ((lab.results as { autoRead?: unknown } | null | undefined)?.autoRead !== true) return false;
+  if (allEpisodes.some((item) => item.records.some((link) => link.kind === "lab" && String(link.id) === String(lab.id)))) return false;
+  const start = String(episode.details.startDate || episode.details.lmp || "").slice(0, 10);
+  const date = String(lab.date || "").slice(0, 10);
+  return !start || (Boolean(date) && date >= start);
+}
+
 export function episodeRecords(
   episode: PregnancyEpisode,
   appointments: Record<string, unknown>[],
   visits: Record<string, unknown>[],
   labs: Record<string, unknown>[],
+  allEpisodes: PregnancyEpisode[] = [],
 ) {
   const selected = (kind: string, id: unknown) =>
     episode.records.some(
@@ -199,7 +214,9 @@ export function episodeRecords(
   return {
     appointments: episodeAppointments,
     visits: episodeVisits,
-    labs: labs.filter((lab) => selected("lab", lab.id)),
+    labs: labs.filter(
+      (lab) => selected("lab", lab.id) || unlinkedCurrentLab(episode, allEpisodes, lab),
+    ),
   };
 }
 
