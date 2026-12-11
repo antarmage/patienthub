@@ -49,15 +49,12 @@ export function PrescriptionPreview({ patient, visit, providerId, draft = false,
   }, { printButton: false }) : "", [patient, visit, details.data, draft]);
   const print = async () => {
     try {
-      const win = frame.current?.contentWindow;
-      if (!win) throw new Error("Prescription preview is unavailable. Reopen the preview and retry.");
-      await Promise.all(Array.from(win.document.images).map(async (image) => {
-        if (!image.complete) await image.decode();
-        if (!image.naturalWidth) throw new Error("The clinic logo did not load. Retry before printing.");
-      }));
-      if (win.document.fonts) await win.document.fonts.ready;
-      win.focus();
-      win.print();
+      if (!html) throw new Error("Prescription preview is unavailable. Reopen the preview and retry.");
+      const printable = html.replace("</body>", "<script>window.onload=function(){window.focus();window.print();}</script></body>");
+      const url = URL.createObjectURL(new Blob([printable], { type: "text/html" }));
+      const win = window.open(url, "_blank");
+      if (!win) { URL.revokeObjectURL(url); throw new Error("Allow pop-ups for this site, then press Print again."); }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
       toast({ title: "Could not print prescription", description: error instanceof Error ? error.message : "Please retry.", variant: "destructive" });
     }
