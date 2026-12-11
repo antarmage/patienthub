@@ -68,6 +68,8 @@ import { PcosCycleHistory } from "@/components/PcosCycleHistory";
 import { PerimenopauseExamination } from "@/components/PerimenopauseExamination";
 import { TerminationExamination } from "@/components/TerminationExamination";
 import { DischargeExamination } from "@/components/DischargeExamination";
+import { EndometriosisExamination } from "@/components/EndometriosisExamination";
+import { endometriosisExaminationObjective, endometriosisVisitExamination, readEndometriosisExamination, relevantEndometriosisExamination, type EndometriosisExamination as EndometriosisExam } from "@/lib/endometriosisExamination";
 import { dischargeExaminationObjective, dischargeVisitExamination, readDischargeExamination, relevantDischargeExamination, type DischargeExamination as DischargeExam } from "@/lib/dischargeExamination";
 import { readTerminationExamination, relevantTerminationExamination, terminationExaminationObjective, terminationVisitExamination, type TerminationExamination as TerminationExam } from "@/lib/terminationExamination";
 import { PregnancyMedicationIllustration } from "@/components/PregnancyMedicationIllustration";
@@ -569,6 +571,9 @@ export default function ClinicianPortal() {
   const [noReasonRedFlags, setNoReasonRedFlags] = useState(false);
   const [dischargeAttributes, setDischargeAttributes] = useState<Record<string, string>>({});
   const [dischargeRisks, setDischargeRisks] = useState<string[]>([]);
+  const [endoAttributes, setEndoAttributes] = useState<Record<string, string>>({});
+  const [endoHistory, setEndoHistory] = useState<string[]>([]);
+  const [endometriosisEdits, setEndometriosisEdits] = useState<{ key: string; value: EndometriosisExam } | null>(null);
   const [terminationWish, setTerminationWish] = useState("");
   const [terminationCounselling, setTerminationCounselling] = useState<string[]>([]);
   const [terminationPrivacy, setTerminationPrivacy] = useState<string[]>([]);
@@ -1632,6 +1637,8 @@ export default function ClinicianPortal() {
     /terminat|(?:end|ending) (?:the|her) pregnancy|abortion|\bMTP\b/i.test([selectedPatient?.appointmentChiefComplaint, activeAppointment?.reason, activeAppointment?.chiefComplaint, soapSubjectiveDraft].join(' '));
   const isDischargeConsultation = !showPregnancyContext && !isPostpartumConsultation && !isPcosConsultation && !isPerimenopauseConsultation && !isTerminationConsultation &&
     /discharge|leucorrh/i.test([selectedPatient?.appointmentChiefComplaint, activeAppointment?.reason, activeAppointment?.chiefComplaint, soapSubjectiveDraft].join(' '));
+  const isEndometriosisConsultation = !showPregnancyContext && !isPostpartumConsultation && !isPcosConsultation && !isPerimenopauseConsultation && !isTerminationConsultation && !isDischargeConsultation &&
+    /endometrio|dysmenorrh|painful (?:period|menses)/i.test([selectedPatient?.appointmentChiefComplaint, activeAppointment?.reason, activeAppointment?.chiefComplaint, soapSubjectiveDraft].join(' '));
   const attentionNotes: string[] = (() => {
     if (!isDischargeConsultation && !isTerminationConsultation) return [];
     type LabLike = { testName?: string; value?: number | null; unit?: string | null; results?: unknown; status?: string };
@@ -1673,6 +1680,8 @@ export default function ClinicianPortal() {
     ? ['Just found out', '1 week', '2 weeks', '3 weeks +']
     : isDischargeConsultation
       ? ['Few days', '1 week', '3 weeks', '1 month +']
+    : isEndometriosisConsultation
+      ? ['6 months', '1 year', '3 years', '5 years +']
     : isPcosConsultation
     ? ['3 months', '6 months', '8 months +', '1 year +']
     : isPerimenopauseConsultation
@@ -1687,6 +1696,8 @@ export default function ClinicianPortal() {
     ? ['Severe one-sided pain', 'Shoulder-tip pain', 'Heavy bleeding', 'Dizzy or faint']
     : isDischargeConsultation
     ? ['Lower tummy pain', 'Fever with pain']
+    : isEndometriosisConsultation
+    ? ['Sudden severe pain', 'Fainting', 'Fever', 'Heavy bleeding']
     : showPregnancyContext
     ? ['Headache / blurred vision', 'Bleeding / leaking', 'Less fetal movement', 'Contractions']
     : isPostpartumConsultation
@@ -1703,7 +1714,16 @@ export default function ClinicianPortal() {
     { key: 'Amount', options: ['Little', 'Moderate', 'Heavy'] },
   ];
   const dischargeRiskOptions = ['New partner', 'Antibiotics recently', 'Partner has symptoms'];
-  const reasonSymptomOptions = isDischargeConsultation
+  const endoAttributeGroups = [
+    { key: 'Pain score', options: ['1-3 mild', '4-6 moderate', '7-8 severe', '9-10 worst'] },
+    { key: 'Missed work or college', options: ['None', '1-2 days a month', '3+ days a month'] },
+    { key: 'Painkillers', options: ['Work well', 'Partly', 'Barely help'] },
+    { key: 'Trying to conceive', options: ['Not trying', 'Under 6 months', '6-12 months', '12 months +'] },
+  ];
+  const endoHistoryOptions = ['Earlier scan', 'Laparoscopy before', 'Hormone treatment before', 'Family history of endometriosis'];
+  const reasonSymptomOptions = isEndometriosisConsultation
+    ? ['Painful periods', 'Pain during sex', 'Pain passing stool or urine in periods', 'Pain between periods', 'Lower back pain']
+    : isDischargeConsultation
     ? ['Itching', 'Burning on passing urine', 'Pain during sex', 'Sore or blisters', 'Bleeding after sex']
     : showPregnancyContext
     ? [...new Set([...pregnancySymptomOptions(pregnancyContext?.weeks ?? null), 'Tiredness', 'Swelling', 'Breathlessness', 'Palpitations'])]
@@ -1764,12 +1784,20 @@ export default function ClinicianPortal() {
     JSON.stringify(relevantDischargeExamination(dischargeDraft)) !== JSON.stringify(relevantDischargeExamination(recordedDischarge));
   const hasDischargeRecord = Object.values(recordedDischarge).some((value) => value.trim());
   const showDischargePanel = isDischargeConsultation;
+  const recordedEndometriosis = readEndometriosisExamination(examinationRecord(assessmentVisit?.examination).endometriosis);
+  const endometriosisDraft = endometriosisEdits?.key === consultationSurveyKey ? endometriosisEdits.value : recordedEndometriosis;
+  const endometriosisDirty = endometriosisEdits?.key === consultationSurveyKey &&
+    JSON.stringify(relevantEndometriosisExamination(endometriosisDraft)) !== JSON.stringify(relevantEndometriosisExamination(recordedEndometriosis));
+  const hasEndometriosisRecord = Object.values(recordedEndometriosis).some((value) => value.trim());
+  const showEndometriosisPanel = isEndometriosisConsultation;
   const savedObjectiveNotes = obstetricNotes(assessmentVisit?.examination, assessmentVisit?.objective);
   const soapObjectiveDraft = objectiveEdits?.key === consultationSurveyKey ? objectiveEdits.value : savedObjectiveNotes;
   const consultationObjective = showTerminationPanel
     ? terminationExaminationObjective(soapObjectiveDraft, terminationDraft)
     : showDischargePanel
     ? dischargeExaminationObjective(soapObjectiveDraft, dischargeDraft)
+    : showEndometriosisPanel
+    ? endometriosisExaminationObjective(soapObjectiveDraft, endometriosisDraft)
     : showPostpartumPanel
     ? postpartumExaminationObjective(soapObjectiveDraft, postpartumDraft)
     : showPcosPanel
@@ -2108,6 +2136,9 @@ export default function ClinicianPortal() {
     setPerimenopauseEdits(null);
     setTerminationEdits(null);
     setDischargeEdits(null);
+    setEndoAttributes({});
+    setEndoHistory([]);
+    setEndometriosisEdits(null);
     setSoapAssessmentDraft("");
     setSoapPlanDraft("");
     setPostVisitSummaryResult(null);
@@ -2286,6 +2317,12 @@ export default function ClinicianPortal() {
     updateReasonNoteSection('Red flags selected', next ? isPcosConsultation || isPerimenopauseConsultation ? 'None reported' : 'None of these' : '');
   };
 
+  const chooseEndoAttribute = (group: string, option: string) => {
+    const next = { ...endoAttributes, [group]: endoAttributes[group] === option ? '' : option };
+    setEndoAttributes(next);
+    updateReasonNoteSection(group, next[group]);
+  };
+
   const chooseDischargeAttribute = (group: string, option: string) => {
     const next = { ...dischargeAttributes, [group]: dischargeAttributes[group] === option ? '' : option };
     setDischargeAttributes(next);
@@ -2380,6 +2417,8 @@ export default function ClinicianPortal() {
         ? terminationVisitExamination(assessmentVisit?.examination, soapObjectiveDraft, terminationDraft)
         : showDischargePanel && (dischargeEdits?.key === consultationSurveyKey || hasDischargeRecord)
         ? dischargeVisitExamination(assessmentVisit?.examination, soapObjectiveDraft, dischargeDraft)
+        : showEndometriosisPanel && (endometriosisEdits?.key === consultationSurveyKey || hasEndometriosisRecord)
+        ? endometriosisVisitExamination(assessmentVisit?.examination, soapObjectiveDraft, endometriosisDraft)
         : showPostpartumPanel && (postpartumEdits?.key === consultationSurveyKey || hasPostpartumRecord)
         ? postpartumVisitExamination(assessmentVisit?.examination, soapObjectiveDraft, postpartumDraft)
         : showPcosPanel && (pcosEdits?.key === consultationSurveyKey || hasPcosRecord)
@@ -2470,9 +2509,9 @@ export default function ClinicianPortal() {
     }
   };
 
-  const consultationHasContent = historyDirty || selectedDirections.length > 0 || diagnosesDirty || obstetricDirty || postpartumDirty || pcosDirty || perimenopauseDirty || terminationDirty || dischargeDirty || objectiveEdits?.key === consultationSurveyKey || consultationTests !== null || consultationMedicines !== null || [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft].some((value) => value.trim());
+  const consultationHasContent = historyDirty || selectedDirections.length > 0 || diagnosesDirty || obstetricDirty || postpartumDirty || pcosDirty || perimenopauseDirty || terminationDirty || dischargeDirty || endometriosisDirty || objectiveEdits?.key === consultationSurveyKey || consultationTests !== null || consultationMedicines !== null || [soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft].some((value) => value.trim());
   const consultationCanSave = consultationHasContent || Boolean(savedConsultationSnapshot?.some((value) => value.trim()));
-  const consultationNoteSaved = !historyDirty && !diagnosesDirty && !obstetricDirty && !postpartumDirty && !pcosDirty && !perimenopauseDirty && !terminationDirty && !dischargeDirty && (JSON.stringify(savedConsultationSnapshot) === JSON.stringify([soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft, JSON.stringify(orderedConsultationTests), activeTestPriority, JSON.stringify(consultationVisitMedicines), JSON.stringify(assessmentDraft), JSON.stringify(historyDraft)]) ||
+  const consultationNoteSaved = !historyDirty && !diagnosesDirty && !obstetricDirty && !postpartumDirty && !pcosDirty && !perimenopauseDirty && !terminationDirty && !dischargeDirty && !endometriosisDirty && (JSON.stringify(savedConsultationSnapshot) === JSON.stringify([soapSubjectiveDraft, consultationObjective, consultationAssessmentText, soapPlanDraft, JSON.stringify(orderedConsultationTests), activeTestPriority, JSON.stringify(consultationVisitMedicines), JSON.stringify(assessmentDraft), JSON.stringify(historyDraft)]) ||
     (!savedConsultationSnapshot && Boolean(assessmentVisit) &&
       objectiveEdits?.key !== consultationSurveyKey && pcosEdits?.key !== consultationSurveyKey && perimenopauseEdits?.key !== consultationSurveyKey && consultationTests === null && consultationMedicines === null && ![soapSubjectiveDraft, soapAssessmentDraft, soapPlanDraft].some((value) => value.trim())));
   const saveAndContinueConsultation = async () => {
@@ -5631,7 +5670,7 @@ export default function ClinicianPortal() {
                                   </div>
                                   <p className="mt-3 text-[10px] text-saivie-plum">Ratings are recorded in today’s visit note.</p>
                                 </section>
-                              ) : !isPcosConsultation && !isDischargeConsultation ? (
+                              ) : !isPcosConsultation && !isDischargeConsultation && !isEndometriosisConsultation ? (
                               <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-red-flags">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <h3 className="text-sm font-semibold text-saivie-plum">{isTerminationConsultation ? 'Safety first · any red flags?' : isPcosConsultation ? 'Urgent symptoms to review' : 'Any red flags?'}</h3>
@@ -5720,6 +5759,63 @@ export default function ClinicianPortal() {
                                     </div>
                                   </div>
                                 </section>
+                              ) : isEndometriosisConsultation ? (
+                              <>
+                              <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-endometriosis-impact">
+                                <h3 className="text-sm font-semibold text-saivie-plum">Pain, impact and fertility</h3>
+                                {endoAttributeGroups.map(({ key, options }) => (
+                                  <div key={key} className="mt-3">
+                                    <p className="text-xs font-semibold text-[#6E655F]">{key}</p>
+                                    <div className="mt-1.5 flex flex-wrap gap-2">
+                                      {options.map((option) => {
+                                        const selected = endoAttributes[key] === option;
+                                        return <button key={option} type="button" aria-pressed={selected} onClick={() => chooseEndoAttribute(key, option)}
+                                          className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selected ? 'border-[#7A4A6B] bg-[#F4E8EE] text-[#6A3B5C]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                          {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{option}
+                                        </button>;
+                                      })}
+                                    </div>
+                                  </div>
+                                ))}
+                                <p className="mt-3 text-xs font-semibold text-[#6E655F]">History</p>
+                                <div className="mt-1.5 flex flex-wrap gap-2">
+                                  {endoHistoryOptions.map((item) => {
+                                    const selected = endoHistory.includes(item);
+                                    return <button key={item} type="button" aria-pressed={selected}
+                                      onClick={() => toggleTerminationItem(item, endoHistory, setEndoHistory, 'History')}
+                                      className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selected ? 'border-[#7A4A6B] bg-[#F4E8EE] text-[#6A3B5C]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{item}
+                                    </button>;
+                                  })}
+                                </div>
+                              </section>
+                              <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-endometriosis-symptoms">
+                                <h3 className="text-sm font-semibold text-saivie-plum">Pain pattern · tap to add</h3>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                  {reasonSymptomOptions.map((symptom) => {
+                                    const selected = pregnancySymptomSelections.includes(symptom);
+                                    return <button key={symptom} type="button" aria-pressed={selected} onClick={() => toggleReasonSymptom(symptom)}
+                                      className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selected ? 'border-[#7A4A6B] bg-[#F4E8EE] text-[#6A3B5C]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{symptom}
+                                    </button>;
+                                  })}
+                                </div>
+                                <h3 className="mt-4 text-sm font-semibold text-saivie-plum">Red flags</h3>
+                                <div className="mt-3 flex flex-wrap gap-2" data-testid="consultation-red-flags">
+                                  {reasonRedFlagOptions.map((flag) => {
+                                    const selected = selectedReasonRedFlags.includes(flag);
+                                    return <button key={flag} type="button" aria-pressed={selected} onClick={() => toggleReasonFlag(flag)}
+                                      className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${selected ? 'border-[#EBC4BC] bg-[#F8E6E1] text-[#974946]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                      {selected && <Check className="mr-1 inline h-3.5 w-3.5" />}{flag}
+                                    </button>;
+                                  })}
+                                  <button type="button" aria-pressed={noReasonRedFlags} onClick={chooseNoReasonFlags}
+                                    className={`min-h-11 rounded-xl border px-3 text-sm font-medium ${noReasonRedFlags ? 'border-[#B8DCCB] bg-[#E8F7EF] text-[#0E6B47]' : 'border-[#E6DECF] bg-saivie-ivory text-saivie-plum hover:bg-saivie-surface-muted'}`}>
+                                    {noReasonRedFlags && <Check className="mr-1 inline h-3.5 w-3.5" />}None of these
+                                  </button>
+                                </div>
+                              </section>
+                              </>
                               ) : isDischargeConsultation ? (
                               <>
                               <section className="rounded-[22px] border border-saivie-border bg-saivie-ivory p-4" data-testid="consultation-discharge-description">
@@ -5925,6 +6021,8 @@ export default function ClinicianPortal() {
                                 bloodGroup={selectedPatient?.bloodGroup || selectedPatient?.history?.obstetric?.bloodGroup || ''} />
                               : showDischargePanel ? <DischargeExamination key={consultationSurveyKey} value={dischargeDraft}
                                 onChange={(value) => setDischargeEdits({ key: consultationSurveyKey, value })} />
+                              : showEndometriosisPanel ? <EndometriosisExamination key={consultationSurveyKey} value={endometriosisDraft}
+                                onChange={(value) => setEndometriosisEdits({ key: consultationSurveyKey, value })} />
                               : showPostpartumPanel ? <PostpartumExamination key={consultationSurveyKey} value={postpartumDraft} onChange={(value) => setPostpartumEdits({ key: consultationSurveyKey, value })} />
                               : showPcosPanel ? <PcosExamination key={consultationSurveyKey} value={pcosDraft}
                                 onChange={(value) => setPcosEdits({ key: consultationSurveyKey, value })}
@@ -5938,7 +6036,7 @@ export default function ClinicianPortal() {
                               : showObstetricPanel ? <ObstetricExamination key={consultationSurveyKey} value={obstetricDraft} onChange={(value) => setObstetricEdits({ key: consultationSurveyKey, value })}
                                 focusRequest={examinationFocusRequest} />
                               : null}
-                            {!showObstetricPanel && !showPostpartumPanel && !showPcosPanel && !showPerimenopausePanel && !showTerminationPanel && !showDischargePanel && <label className="block text-xs font-semibold text-saivie-plum">Other examination findings / notes
+                            {!showObstetricPanel && !showPostpartumPanel && !showPcosPanel && !showPerimenopausePanel && !showTerminationPanel && !showDischargePanel && !showEndometriosisPanel && <label className="block text-xs font-semibold text-saivie-plum">Other examination findings / notes
                               <Textarea value={soapObjectiveDraft} onChange={(event) => setSoapObjectiveDraft(event.target.value)} placeholder="Additional findings, vitals, and observations from today..." className="mt-2 min-h-[96px] text-sm" data-testid="input-consultation-examination" />
                             </label>}
                           </div>
