@@ -18,7 +18,7 @@ export function visitPrescription(patient: Record<string, unknown>, visit: Recor
   return {
     providerName: text(provider.name), providerSpecialty: text(provider.specialty),
     providerQualification: [text(provider.qualification), text(provider.additionalQualifications)].filter(Boolean).join(" | "),
-    providerRegistration: [text(provider.regNumber), text(provider.regCouncil)].filter(Boolean).join(" / "),
+    providerRegistration: [text(provider.regNumber), text(provider.regCouncil), text(provider.regYear)].filter(Boolean).join(" / "),
     clinicName: text(provider.clinicName), clinicAddress: text(provider.clinicAddress), clinicPhone: text(provider.clinicPhone),
     date,
     patient: { name: text(patient.name), age, phone: text(patient.phone), address: text(patient.address), sex: text(patient.sex || patient.gender), lmp },

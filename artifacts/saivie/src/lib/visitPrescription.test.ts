@@ -7,7 +7,7 @@ test("prescription uses only selected visit medicines, findings, date, follow-up
     date: "2026-07-16", vitals: { temp: "98.6", followUpDate: "2026-07-30" },
     objective: "PV station: -3", prescriptions: { medicines: [{ name: "Recorded", dose: "5 mg", frequency: "Daily", duration: "7 days" }] },
     labsOrdered: ["USG"], planNotes: "Follow advice",
-  }, { name: "Doctor", qualification: "MBBS", additionalQualifications: "DNB", regNumber: "123", regCouncil: "Council" });
+  }, { name: "Doctor", qualification: "MBBS", additionalQualifications: "DNB", regNumber: "123", regCouncil: "Council", regYear: "2018" });
   assert.equal(data.date, "2026-07-16");
   assert.equal(data.vitals.temperature, "98.6");
   assert.equal(data.nextFollowUp, "2026-07-30");
@@ -15,7 +15,7 @@ test("prescription uses only selected visit medicines, findings, date, follow-up
   assert.equal(data.clinicalFindings, "PV station: -3");
   assert.ok(data.pregnancyInfo.includes("28w"));
   assert.equal(data.providerQualification, "MBBS | DNB");
-  assert.equal(data.providerRegistration, "123 / Council");
+  assert.equal(data.providerRegistration, "123 / Council / 2018");
 });
 
 test("missing visit medicines and follow-up are not filled from unrelated patient records", () => {
