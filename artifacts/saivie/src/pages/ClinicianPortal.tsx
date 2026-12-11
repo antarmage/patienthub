@@ -21,6 +21,9 @@ import { useToast } from "@/hooks/use-toast";
 import { VaccinationScheduleSettings } from "@/components/VaccinationScheduleSettings";
 import { PregnancyInvestigationSopSettings } from "@/components/PregnancyInvestigationSopSettings";
 import { TerminationMedicineSopSettings } from "@/components/TerminationMedicineSopSettings";
+import { readTerminationSop } from "@/lib/terminationMedicineSop";
+import { emptyTerminationPlan, terminationConsentFromTaps, terminationPlanNote, terminationSopMedicine, type TerminationPlanState } from "@/lib/terminationPlan";
+import { TerminationPlan, type EligibilityRow } from "@/components/TerminationPlan";
 import { ReceptionAccessSettings } from "@/components/ReceptionAccessSettings";
 import { PortalNavigation } from "@/components/PortalNavigation";
 import ProgramManager from "@/components/ProgramManager";
@@ -579,6 +582,8 @@ export default function ClinicianPortal() {
   const [endoHistory, setEndoHistory] = useState<string[]>([]);
   const [endometriosisEdits, setEndometriosisEdits] = useState<{ key: string; value: EndometriosisExam } | null>(null);
   const [terminationWish, setTerminationWish] = useState("");
+  const [terminationConsent, setTerminationConsent] = useState('');
+  const [terminationPlan, setTerminationPlan] = useState<TerminationPlanState>(emptyTerminationPlan);
   const [terminationCounselling, setTerminationCounselling] = useState<string[]>([]);
   const [terminationPrivacy, setTerminationPrivacy] = useState<string[]>([]);
   const [reasonConfirmed, setReasonConfirmed] = useState(false);
@@ -2147,6 +2152,8 @@ export default function ClinicianPortal() {
     setTerminationEdits(null);
     setDischargeEdits(null);
     setPregnancyPlanChoice(null);
+    setTerminationConsent('');
+    setTerminationPlan(emptyTerminationPlan);
     setEndoAttributes({});
     setEndoHistory([]);
     setEndometriosisEdits(null);
@@ -2359,6 +2366,35 @@ export default function ClinicianPortal() {
     const next = terminationWish === wish ? '' : wish;
     setTerminationWish(next);
     updateReasonNoteSection('Her wish', next);
+    if (next === 'Wants to end the pregnancy' && !terminationConsent.trim()) {
+      const note = readTerminationSop().consentNote;
+      if (note) { setTerminationConsent(note); updateReasonNoteSection('Consent', note); }
+    }
+  };
+
+  const applyTerminationPlan = (next: TerminationPlanState, consentText = terminationConsent) => {
+    const sop = readTerminationSop();
+    const tapsChanged = next.reasons !== terminationPlan.reasons || next.explained !== terminationPlan.explained || next.method !== terminationPlan.method;
+    let consent = consentText;
+    if (tapsChanged) {
+      consent = terminationConsentFromTaps(next);
+      setTerminationConsent(consent);
+      updateReasonNoteSection('Consent', consent);
+    }
+    const selected = new Set([...(next.method === 'Medical' ? next.kit : []), ...next.supportive]);
+    const sopNames = new Set(sop.medicines.map((item) => item.name));
+    const kept = consultationVisitMedicines.filter((medicine) => !sopNames.has(medicine.name));
+    const added = sop.medicines.filter((item) => selected.has(item.key)).map(terminationSopMedicine);
+    if (next.kit !== terminationPlan.kit || next.supportive !== terminationPlan.supportive || next.method !== terminationPlan.method) {
+      setConsultationMedicines([...kept, ...added]);
+    }
+    const note = terminationPlanNote(next, consent, sop.medicines);
+    setSoapPlanDraft((current) => {
+      const at = current.indexOf('Termination plan:');
+      const base = (at >= 0 ? current.slice(0, at) : current).trimEnd();
+      return [base, note ? `Termination plan:\n${note}` : ''].filter(Boolean).join('\n\n');
+    });
+    setTerminationPlan(next);
   };
 
   const toggleTerminationItem = (
@@ -5961,6 +5997,22 @@ export default function ClinicianPortal() {
                                     </button>;
                                   })}
                                 </div>
+                                <div className="mt-4 flex items-center justify-between gap-2">
+                                  <label htmlFor="termination-consent-note" className="text-sm font-semibold text-[#6E655F]">✦ Note from your taps · edit if needed</label>
+                                  <button type="button" data-testid="button-termination-consent-draft"
+                                    onClick={() => {
+                                      const draft = readTerminationSop().consentNote;
+                                      setTerminationConsent(draft);
+                                      updateReasonNoteSection('Consent', draft);
+                                    }}
+                                    className="min-h-9 rounded-lg border border-[#E6DECF] px-3 text-xs font-semibold text-saivie-plum hover:bg-saivie-surface-muted">
+                                    Use SOP text
+                                  </button>
+                                </div>
+                                <Textarea id="termination-consent-note" value={terminationConsent} data-testid="input-termination-consent"
+                                  onChange={(event) => { setTerminationConsent(event.target.value); updateReasonNoteSection('Consent', event.target.value.trim()); }}
+                                  placeholder="Reason for termination, methods explained, and the method she chose, in her words and yours"
+                                  className="mt-2 min-h-20 text-sm" />
                                 <p className="mt-3 text-xs text-[#6E655F]">This is her decision. Nothing here is a verdict, and she can change her mind at any point.</p>
                               </section>
                               ) : (
@@ -6119,6 +6171,22 @@ export default function ClinicianPortal() {
                               loading={diagnosisHistoryQuery.isLoading}
                               error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}
                               retry={() => { void diagnosisHistoryQuery.refetch(); }} />
+                            {showTerminationPanel ? (
+                              <TerminationPlan plan={terminationPlan} onChange={(next) => applyTerminationPlan(next)}
+                                consent={terminationConsent}
+                                onConsentChange={(value) => { setTerminationConsent(value); updateReasonNoteSection('Consent', value.trim()); applyTerminationPlan(terminationPlan, value); }}
+                                sop={readTerminationSop()} rhNegative={terminationDraft.rhGroup === 'Rh negative'}
+                                eligibility={[
+                                  { label: 'Pregnancy location', value: terminationDraft.scanLocation, alert: terminationDraft.scanLocation === 'Outside the uterus' || terminationDraft.scanLocation === 'Not seen' },
+                                  { label: 'Heartbeat', value: terminationDraft.heartbeat },
+                                  { label: 'Gestation on scan', value: terminationDraft.gestationBand, alert: terminationDraft.gestationBand === 'Over 12 weeks' },
+                                  { label: 'Rh group', value: terminationDraft.rhGroup, note: terminationDraft.rhGroup === 'Rh negative' ? 'Anti-D needed' : undefined, alert: terminationDraft.rhGroup === 'Rh negative' },
+                                  { label: 'Haemoglobin', value: terminationDraft.hbLevel, alert: terminationDraft.hbLevel === 'Hb below 11' },
+                                  { label: 'Blood pressure', value: terminationDraft.bpFinding || pcosExaminationContext.bloodPressure || '', alert: terminationDraft.bpFinding === 'BP raised' || terminationDraft.bpFinding === 'BP low' },
+                                  { label: 'Infection', value: terminationDraft.infection, alert: terminationDraft.infection === 'Infection signs' },
+                                  { label: 'Medical history', value: terminationDraft.historyNotes },
+                                ] satisfies EligibilityRow[]} />
+                            ) : (
                             <div className="grid min-w-0 content-start gap-3 lg:grid-cols-3" data-testid="consultation-plan-orders">
                               <section className="min-w-0 space-y-2 rounded-2xl border border-saivie-border bg-saivie-ivory p-3" aria-label="Tests" data-testid="consultation-plan-tests">
                                 <div className="flex items-center justify-between gap-2">
@@ -6177,6 +6245,7 @@ export default function ClinicianPortal() {
                                 className="min-h-[120px] resize-y border-saivie-border bg-[#FFFBF7] text-xs" data-testid="input-consultation-plan" />
                             </section>
                             </div>
+                            )}
                           </div>
                           <p className="text-[10px] text-saivie-plum">{consultationPlanItemCount} items in this visit plan · changes are saved with the consultation note.</p>
                           <ConsultationTestDialog

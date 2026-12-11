@@ -16,6 +16,8 @@ export function TerminationMedicineSopSettings() {
   const [initial] = useState(readTerminationSop);
   const [medicines, setMedicines] = useState<TerminationMedicine[]>(initial.medicines);
   const [advice, setAdvice] = useState(initial.advice.join("\n"));
+  const [warningSigns, setWarningSigns] = useState(initial.warningSigns.join("\n"));
+  const [consentNote, setConsentNote] = useState(initial.consentNote);
   const [saved, setSaved] = useState("");
 
   const update = (index: number, patch: Partial<TerminationMedicine>) => {
@@ -43,6 +45,14 @@ export function TerminationMedicineSopSettings() {
       {medicines.map((item, index) => (
         <Card key={item.key} className="border-saivie-border shadow-sm">
           <CardContent className="grid gap-3 p-4 sm:grid-cols-2">
+            <div className="space-y-1">
+              <Label>Used as</Label>
+              <select value={item.category} onChange={(event) => update(index, { category: event.target.value as TerminationMedicine["category"] })}
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+                <option value="kit">Kit schedule (medical method)</option>
+                <option value="supportive">Supportive tablet</option>
+              </select>
+            </div>
             <div className="space-y-1">
               <Label>Medicine</Label>
               <Input value={item.name} onChange={(event) => update(index, { name: event.target.value })} />
@@ -81,6 +91,22 @@ export function TerminationMedicineSopSettings() {
 
       <Card className="border-saivie-border shadow-sm">
         <CardContent className="space-y-1 p-4">
+          <Label htmlFor="termination-sop-consent">Consent note added to the visit note when she chooses to end the pregnancy</Label>
+          <Textarea id="termination-sop-consent" value={consentNote} className="min-h-24"
+            onChange={(event) => { setSaved(""); setConsentNote(event.target.value); }} />
+        </CardContent>
+      </Card>
+
+      <Card className="border-saivie-border shadow-sm">
+        <CardContent className="space-y-1 p-4">
+          <Label htmlFor="termination-sop-warnings">Warning signs printed on her card (go to hospital straight away if), one per line</Label>
+          <Textarea id="termination-sop-warnings" value={warningSigns} className="min-h-24"
+            onChange={(event) => { setSaved(""); setWarningSigns(event.target.value); }} />
+        </CardContent>
+      </Card>
+
+      <Card className="border-saivie-border shadow-sm">
+        <CardContent className="space-y-1 p-4">
           <Label htmlFor="termination-sop-advice">Standard advice and safety lines, one per line</Label>
           <Textarea id="termination-sop-advice" value={advice} className="min-h-24"
             onChange={(event) => { setSaved(""); setAdvice(event.target.value); }} />
@@ -90,10 +116,10 @@ export function TerminationMedicineSopSettings() {
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" onClick={() => {
           setSaved("");
-          setMedicines((current) => [...current, { key: `medicine-${Date.now()}`, name: "", dose: "", route: "", timing: "", description: "" }]);
+          setMedicines((current) => [...current, { key: `medicine-${Date.now()}`, category: "kit", name: "", dose: "", route: "", timing: "", description: "" }]);
         }}><Plus className="mr-1 h-4 w-4" />Add medicine</Button>
         <Button type="button" onClick={() => {
-          saveTerminationSop({ medicines, advice: advice.split("\n") });
+          saveTerminationSop({ medicines, advice: advice.split("\n"), warningSigns: warningSigns.split("\n"), consentNote });
           setSaved("Termination medicine SOP saved on this device.");
         }}><Save className="mr-1 h-4 w-4" />Save SOP</Button>
         {saved && <p role="status" className="text-sm text-emerald-700">{saved}</p>}
