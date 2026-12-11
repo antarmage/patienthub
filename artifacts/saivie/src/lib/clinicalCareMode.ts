@@ -23,3 +23,10 @@ export function clinicalCareMode(patient: { type?: unknown; mode?: unknown; preg
 export function menopauseTabAllowed(careMode: string): boolean {
     return careMode === "general" || careMode === "hormone_care";
 }
+
+export function menopauseRelevant(patient: { type?: unknown; mode?: unknown; age?: unknown }, extraText = ""): boolean {
+    const text = [patient.type, patient.mode, extraText].filter((v) => typeof v === "string").join(" ");
+    if (/peri.?menopaus|menopaus|climacteric|hot flush/i.test(text)) return true;
+    const age = Number.parseInt(String(patient.age ?? ""), 10);
+    return Number.isFinite(age) && age >= 40;
+}

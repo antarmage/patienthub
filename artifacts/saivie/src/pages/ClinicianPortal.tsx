@@ -59,7 +59,7 @@ import { fetchDirectoryAppointments, directoryPatientIds, type DirectoryAppointm
 import { pregnancyDatingFromLmp } from "@/lib/pregnancyDating";
 import { consultationPlanTestOptions, prescriptionTestOptions } from "@/lib/prescriptionTests";
 import { pregnancyInvestigationRulesForWeek, readPregnancyInvestigationSop } from "@/lib/pregnancyInvestigationSop";
-import { clinicalCareMode, menopauseTabAllowed } from "@/lib/clinicalCareMode";
+import { clinicalCareMode, menopauseRelevant, menopauseTabAllowed } from "@/lib/clinicalCareMode";
 import { clinicianNavigationSearch, readClinicianNavigation, type PatientDetailTab, type ConsultationStep } from "@/lib/clinicianNavigation";
 import { ObstetricExamination } from "@/components/ObstetricExamination";
 import { PostpartumExamination } from "@/components/PostpartumExamination";
@@ -509,6 +509,7 @@ export default function ClinicianPortal() {
   const [patientDirectoryDateTo, setPatientDirectoryDateTo] = useState('');
   const [careModeOverride, setCareModeOverride] = useState<{ key: string; mode: string } | null>(null);
   const careModeKey = `${selectedPatient?.id ?? ''}:${selectedPatient?.appointmentId ?? ''}:${selectedPatient?.type ?? ''}:${selectedPatient?.pregnancyStatus ?? ''}`;
+  const showMenopauseTab = (mode: string) => menopauseTabAllowed(mode) && menopauseRelevant(selectedPatient || {}, [selectedPatient?.appointmentChiefComplaint].join(' '));
   const careMode = careModeOverride?.key === careModeKey ? careModeOverride.mode : clinicalCareMode(selectedPatient || {});
   const setCareMode = (mode: string) => setCareModeOverride({ key: careModeKey, mode });
   const [showPastRecords, setShowPastRecords] = useState(true);
@@ -522,7 +523,7 @@ export default function ClinicianPortal() {
   const [consultationStep, setConsultationStep] = useState<ConsultationStep>(initialLocation.step);
   const [consultationClockNow, setConsultationClockNow] = useState(() => Date.now());
   useEffect(() => {
-    if (patientDetailTab === 'menopause' && !menopauseTabAllowed(careMode)) {
+    if (patientDetailTab === 'menopause' && !showMenopauseTab(careMode)) {
       setPatientDetailTab('summary');
     }
   }, [careMode, patientDetailTab]);
@@ -819,7 +820,7 @@ export default function ClinicianPortal() {
     { id: 'consultation', label: 'Consultation' },
     { id: 'record', label: 'Record' },
     { id: 'medicine', label: 'Medicine' },
-    ...(menopauseTabAllowed(careMode) ? [{ id: 'menopause' as const, label: 'Menopause' }] : []),
+    ...(showMenopauseTab(careMode) ? [{ id: 'menopause' as const, label: 'Menopause' }] : []),
     ...(showPregnancyContext ? [{ id: 'vaccines' as const, label: 'Vaccines' }] : []),
     { id: 'investigations', label: 'Investigations' },
     { id: 'postop', label: 'Post-Op' },
@@ -5444,7 +5445,7 @@ export default function ClinicianPortal() {
                     <button type="button" className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-sm font-semibold text-saivie-teal hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('summary'); event.currentTarget.closest('details')?.removeAttribute('open'); }}><ClipboardList className="h-4 w-4" />Summary</button>
                     <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('record'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Record</button>
                     <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('medicine'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Medicine</button>
-                    {menopauseTabAllowed(careMode) && <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('menopause'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Menopause</button>}
+                    {showMenopauseTab(careMode) && <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('menopause'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Menopause</button>}
                     {showPregnancyContext && <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('vaccines'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Vaccines</button>}
                     <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('investigations'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Investigations</button>
                     <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('surgery'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Surgery planning</button>
@@ -5496,7 +5497,7 @@ export default function ClinicianPortal() {
               {attentionNotes.map((note) => <span key={note} className="shrink-0 whitespace-nowrap text-[14px] leading-[1.4] text-[#6E655F]">{note}</span>)}
             </section>}
 
-            {patientDetailTab === 'menopause' && menopauseTabAllowed(careMode) && <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5">
+            {patientDetailTab === 'menopause' && showMenopauseTab(careMode) && <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5">
               <MenopauseCare key={`${selectedPatient.id}:${activeAppointment?.id || selectedPatient.appointmentId || ''}`} patientId={selectedPatient.id}
                 patientName={selectedPatient.name} audience="doctor" appointmentId={activeAppointment?.id || selectedPatient.appointmentId}
                 appointmentDate={activeAppointment?.date || selectedPatient.appointmentDate}
