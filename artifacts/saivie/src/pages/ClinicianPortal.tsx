@@ -68,6 +68,7 @@ import { PcosCycleHistory } from "@/components/PcosCycleHistory";
 import { PerimenopauseExamination } from "@/components/PerimenopauseExamination";
 import { TerminationExamination } from "@/components/TerminationExamination";
 import { DischargeExamination } from "@/components/DischargeExamination";
+import { suggestDiagnoses } from "@/lib/diagnosisSuggestions";
 import { EndometriosisExamination } from "@/components/EndometriosisExamination";
 import { endometriosisExaminationObjective, endometriosisVisitExamination, readEndometriosisExamination, relevantEndometriosisExamination, type EndometriosisExamination as EndometriosisExam } from "@/lib/endometriosisExamination";
 import { dischargeExaminationObjective, dischargeVisitExamination, readDischargeExamination, relevantDischargeExamination, type DischargeExamination as DischargeExam } from "@/lib/dischargeExamination";
@@ -2383,6 +2384,15 @@ export default function ClinicianPortal() {
     ? encounter.appointmentId === diagnosisAppointmentId : encounter.visitId === diagnosisVisitId)?.diagnoses || [];
   const selectedDiagnoses = icdEdits?.key === diagnosisKey ? icdEdits.items : savedDiagnoses;
   const diagnosesDirty = JSON.stringify(selectedDiagnoses) !== JSON.stringify(savedDiagnoses);
+  const diagnosisSuggestions = suggestDiagnoses({
+    mode: isTerminationConsultation ? 'termination' : showPregnancyContext ? 'pregnancy' : isPostpartumConsultation ? 'postpartum' : isPcosConsultation ? 'pcos' : isPerimenopauseConsultation ? 'perimenopause'
+      : isDischargeConsultation ? 'discharge' : isEndometriosisConsultation ? 'endometriosis' : 'general',
+    text: [soapSubjectiveDraft, consultationObjective].join('\n'),
+    discharge: showDischargePanel ? dischargeDraft : null,
+    endometriosis: showEndometriosisPanel ? endometriosisDraft : null,
+    endometriosisHistory: endoAttributes,
+    reasonText: soapSubjectiveDraft,
+  });
 
   const saveConsultationNote = async () => {
     if (!visitHistoryQuery.isSuccess) {
@@ -6047,8 +6057,9 @@ export default function ClinicianPortal() {
                             <h2 className="font-serif text-2xl font-semibold text-saivie-plum">Assessment &amp; plan</h2>
                             <p className="text-xs text-saivie-plum">Drafted by Copilot. You decide what stays.</p>
                           </header>
-                          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
+                          <div className="grid gap-3">
                             <IcdDiagnosisEditor key={diagnosisKey} items={selectedDiagnoses}
+                              suggestions={diagnosisSuggestions}
                               onChange={(items) => setIcdEdits({ key: diagnosisKey, items })}
                               loading={diagnosisHistoryQuery.isLoading}
                               error={diagnosisHistoryQuery.isError ? diagnosisHistoryQuery.error.message : null}

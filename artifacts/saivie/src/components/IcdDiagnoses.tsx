@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
+import type { DiagnosisSuggestion } from "@/lib/diagnosisSuggestions";
 import { nextDiagnosisCertainty, type DiagnosisEncounter, type IcdCatalogEntry, type IcdDiagnosis } from "../../../../lib/db/src/icd";
 
 export async function clinicalRequest<T>(url: string, init?: RequestInit): Promise<T> {
@@ -22,8 +23,9 @@ export function usePatientDiagnoses(patientId: number | null) {
   });
 }
 
-export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
+export function IcdDiagnosisEditor({ items, onChange, loading, error, retry, suggestions = [] }: {
   items: IcdDiagnosis[];
+  suggestions?: DiagnosisSuggestion[];
   onChange: (items: IcdDiagnosis[]) => void;
   loading: boolean;
   error: string | null;
@@ -42,6 +44,20 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
     staleTime: 60_000,
   });
   const disabled = loading || !!error;
+  const pending = suggestions.filter((suggestion) => !items.some((item) => item.code === suggestion.code));
+  const resolved = useQueries({
+    queries: pending.map((suggestion) => ({
+      queryKey: ["icd10-search", suggestion.code],
+      enabled: !disabled,
+      queryFn: () => clinicalRequest<IcdCatalogEntry[]>(`/api/icd10/search?q=${encodeURIComponent(suggestion.code)}`),
+      staleTime: 5 * 60_000,
+      retry: false,
+    })),
+  });
+  const suggested = pending.flatMap((suggestion, index) => {
+    const entry = resolved[index]?.data?.find((row) => row.code === suggestion.code);
+    return entry ? [{ suggestion, entry }] : [];
+  });
   return <section className="space-y-3 rounded-2xl border border-saivie-border bg-saivie-ivory p-3 sm:p-4">
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
@@ -50,6 +66,18 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
       </div>
       <Input aria-label="Search ICD-10 code or diagnosis" placeholder="+ Search ICD-10 code or diagnosis" value={search} maxLength={120} disabled={disabled || items.length >= 4} onChange={(event) => setSearch(event.target.value)} className="min-h-11 sm:max-w-[390px]" />
     </div>
+    {suggested.length > 0 && items.length < 4 && <div className="space-y-2" data-testid="icd-copilot-suggestions">
+      <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7A4A6B]">✦ Copilot suggests · from today's findings · you decide</p>
+      <ul className="grid gap-2 lg:grid-cols-2">{suggested.slice(0, 4 - items.length).map(({ suggestion, entry }) => <li key={entry.code}>
+        <button type="button" disabled={disabled} aria-label={`Add suggested diagnosis ${entry.code}`}
+          onClick={() => onChange([...items, { code: entry.code, title: entry.title, release: entry.release, system: "WHO ICD-10", primary: items.length === 0, certainty: suggestion.certainty }])}
+          className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-dashed border-[#B99AAF] bg-[#FFFBF7] px-3 py-2 text-left text-sm text-[#6A3B5C]">
+          <span className="rounded-md bg-[#F4E8EE] px-2 py-1 text-xs font-semibold">{entry.code}</span>
+          <span className="min-w-0 flex-1"><span className="block font-semibold">{entry.title}</span><span className="block text-xs text-[#6E655F]">{suggestion.reason}</span></span>
+          <span className="shrink-0 text-xs font-semibold">+ Add</span>
+        </button>
+      </li>)}</ul>
+    </div>}
     {items.length >= 4 && <p className="text-xs text-saivie-plum">Remove a diagnosis before adding another.</p>}
     {loading && <p role="status" className="text-sm">Loading saved diagnoses...</p>}
     {error && <p role="alert" className="text-sm text-rose-700">{error} <Button size="sm" variant="outline" onClick={retry}>Retry</Button></p>}
@@ -65,7 +93,7 @@ export function IcdDiagnosisEditor({ items, onChange, loading, error, retry }: {
         }}><strong>{item.code}</strong> - {item.title}{!item.leaf && <span className="ml-2 text-xs text-saivie-plum">(category; consider a more specific code)</span>}</button>
       </li>)}
     </ul>}
-    <ul className="grid gap-2">{items.map((item) => <li key={item.code} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-saivie-border bg-[#FFFBF7] p-3 text-sm">
+    <ul className="grid gap-2 lg:grid-cols-2">{items.map((item) => <li key={item.code} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-saivie-border bg-[#FFFBF7] p-3 text-sm">
       <label className={`flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border px-3 text-[10px] font-semibold ${item.primary ? "border-[#252822] bg-[#252822] text-white" : "border-saivie-border bg-saivie-ivory text-saivie-plum"}`}>
         <input type="radio" name="primary-icd-diagnosis" aria-label={`Primary diagnosis ${item.code}`} checked={item.primary} disabled={disabled} onChange={() => onChange(items.map((entry) => ({ ...entry, primary: entry.code === item.code })))} className="sr-only" />
         {item.primary ? "★ Primary" : "☆ Make primary"}
