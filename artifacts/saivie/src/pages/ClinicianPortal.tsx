@@ -46,10 +46,10 @@ import { MenopauseCare } from "@/components/MenopauseCare";
 import { DoctorDashboard } from "@/components/DoctorDashboard";
 import { ClinicalPatientList } from "@/components/ClinicalPatientList";
 import { calendarDateValue } from "@/lib/calendarDates";
-import { clinicalRequest, DiagnosisHistory, IcdDiagnosisEditor, usePatientDiagnoses } from "@/components/IcdDiagnoses";
+import { clinicalRequest, IcdDiagnosisEditor, usePatientDiagnoses } from "@/components/IcdDiagnoses";
 import type { IcdDiagnosis } from "../../../../lib/db/src/icd";
 import { deliveryRecordSchema } from "../../../../lib/db/src/delivery";
-import { PatientVisitTimeline, visitMedicines, visitTests } from "@/components/PatientVisitTimeline";
+import { visitMedicines, visitTests } from "@/components/PatientVisitTimeline";
 import { readAppointmentHistory, visitTrail } from "@/lib/visitTrail";
 import { clinicalVitalTrends } from "@/lib/patientSummary";
 import { readApiResponse, receptionRequest } from "@/lib/authenticatedFetch";
@@ -74,6 +74,9 @@ import { TerminationExamination } from "@/components/TerminationExamination";
 import { DischargeExamination } from "@/components/DischargeExamination";
 import { PostOpDetailedView } from "@/components/PostOpDetailedView";
 import { RiskAssessmentDialog } from "@/components/RiskAssessmentDialog";
+import { PatientRecordSection } from "@/components/PatientRecordSection";
+import { PatientVaccinesSection } from "@/components/PatientVaccinesSection";
+import { ConsultationNotePreviewDialog } from "@/components/ConsultationNotePreviewDialog";
 import { suggestDiagnoses } from "@/lib/diagnosisSuggestions";
 import { EndometriosisExamination } from "@/components/EndometriosisExamination";
 import { endometriosisExaminationObjective, endometriosisVisitExamination, readEndometriosisExamination, relevantEndometriosisExamination, type EndometriosisExamination as EndometriosisExam } from "@/lib/endometriosisExamination";
@@ -81,7 +84,6 @@ import { dischargeExaminationObjective, dischargeVisitExamination, readDischarge
 import { readTerminationExamination, relevantTerminationExamination, terminationExaminationObjective, terminationVisitExamination, type TerminationExamination as TerminationExam } from "@/lib/terminationExamination";
 import { PregnancyMedicationIllustration } from "@/components/PregnancyMedicationIllustration";
 import { ReportedMedicationHistory, reportedMedicationHistory } from "@/components/ReportedMedicationHistory";
-import { PregnancyVaccinesPanel } from "@/components/PregnancyVaccines";
 import { examinationRecord, readObstetricExamination, relevantObstetricExamination, obstetricExaminationError, obstetricNotes, obstetricObjective, obstetricVisitExamination, type ObstetricExamination as ObstetricExam } from "@/lib/obstetricExamination";
 import { postpartumExaminationError, postpartumExaminationObjective, readPostpartumExamination, relevantPostpartumExamination, postpartumVisitExamination, type PostpartumExamination as PostpartumExam } from "@/lib/postpartumExamination";
 import { pcosExaminationError, pcosExaminationObjective, readPcosExamination, relevantPcosExamination, pcosVisitExamination, type PcosExamination as PcosExam, type PcosExaminationContext } from "@/lib/pcosExamination";
@@ -246,16 +248,6 @@ import postpartumRecoveryBg from "../assets/images/postpartum-recovery-bg.png";
 import follicleTrackingBg from "../assets/images/follicle-tracking-bg.png";
 import iuiTimelineBg from "../assets/images/iui-timeline-bg.png";
 import fetalBiometryBg from "../assets/images/fetal-biometry-bg.png";
-
-import { 
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-  DialogFooter,
-} from "@/components/ui/dialog";
 
 export default function ClinicianPortal() {
   const { toast } = useToast();
@@ -5390,18 +5382,21 @@ export default function ClinicianPortal() {
               patient={selectedPatient} onClose={() => { setPregnancyVitalsOpen(false); void appointmentHistoryQuery.refetch(); }} />}
 
             {patientDetailTab === 'record' && (
-              <div className="min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted">
-                <div className="px-3 pt-3">
-                  <PatientReportsList pregnancy={showPregnancyContext} patientId={selectedPatient.id} documents={Array.isArray(patientDocumentsQuery.data) ? patientDocumentsQuery.data : []} isLoading={patientDocumentsQuery.isLoading} isError={patientDocumentsQuery.isError} onRetry={() => { void patientDocumentsQuery.refetch(); }} onDelete={(id) => deletePatientReport(selectedPatient.id, id)} />
-                </div>
-                <PatientVisitTimeline pregnancy={showPregnancyContext} visits={visitTrail(visitHistory, appointmentHistoryQuery.data || [], patientDocumentsQuery.data || [])}
-                  onNewRecord={() => setPatientDetailTab('consultation')}
-                  patient={surveyPatient || selectedPatient}
-                  isLoading={visitHistoryQuery.isLoading || appointmentHistoryQuery.isLoading || patientDocumentsQuery.isLoading}
-                  isError={visitHistoryQuery.isError || appointmentHistoryQuery.isError || patientDocumentsQuery.isError}
-                  onRetry={() => { void visitHistoryQuery.refetch(); void appointmentHistoryQuery.refetch(); void patientDocumentsQuery.refetch(); }} />
-                <DiagnosisHistory pregnancy={showPregnancyContext} patientId={selectedPatient.id} onAdd={() => setPatientDetailTab('consultation')} />
-              </div>
+              <PatientRecordSection patientId={selectedPatient.id} pregnancy={showPregnancyContext}
+                onConsultation={() => setPatientDetailTab('consultation')}
+                reports={{
+                  documents: Array.isArray(patientDocumentsQuery.data) ? patientDocumentsQuery.data : [],
+                  isLoading: patientDocumentsQuery.isLoading, isError: patientDocumentsQuery.isError,
+                  onRetry: () => { void patientDocumentsQuery.refetch(); },
+                  onDelete: (id) => deletePatientReport(selectedPatient.id, id),
+                }}
+                timeline={{
+                  visits: visitTrail(visitHistory, appointmentHistoryQuery.data || [], patientDocumentsQuery.data || []),
+                  patient: surveyPatient || selectedPatient,
+                  isLoading: visitHistoryQuery.isLoading || appointmentHistoryQuery.isLoading || patientDocumentsQuery.isLoading,
+                  isError: visitHistoryQuery.isError || appointmentHistoryQuery.isError || patientDocumentsQuery.isError,
+                  onRetry: () => { void visitHistoryQuery.refetch(); void appointmentHistoryQuery.refetch(); void patientDocumentsQuery.refetch(); },
+                }} />
             )}
 
             {patientDetailTab === 'consultation' && (
@@ -6355,21 +6350,16 @@ export default function ClinicianPortal() {
                   </Button>
                 </div>
               </footer>}
-              <Dialog open={notePreviewOpen} onOpenChange={setNotePreviewOpen}>
-                <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
-                  <DialogHeader><DialogTitle>Consultation note · {selectedPatient.name}</DialogTitle><DialogDescription>{consultationNoteSaved ? 'Saved to visit record' : 'Unsaved preview'}</DialogDescription></DialogHeader>
-                  <div className="space-y-4">
-                    {[
-                      { label: 'Subjective', value: soapSubjectiveDraft },
-                      { label: 'History', value: consultationHistoryText(historyDraft) },
-                      { label: 'Objective', value: consultationObjective },
-                      { label: 'Assessment', value: consultationAssessmentText },
-                      { label: 'Plan', value: soapPlanDraft },
-                      { label: 'Tests ordered', value: orderedConsultationTests.join(' · ') },
-                    ].map((section) => <section key={section.label}><h4 className="text-xs font-semibold text-saivie-teal">{section.label}</h4><p className="mt-1 whitespace-pre-wrap break-words text-sm text-saivie-plum">{section.value || 'Not entered'}</p></section>)}
-                  </div>
-                </DialogContent>
-              </Dialog>
+              <ConsultationNotePreviewDialog open={notePreviewOpen} onOpenChange={setNotePreviewOpen}
+                patientName={selectedPatient.name} saved={consultationNoteSaved}
+                sections={[
+                  { label: 'Subjective', value: soapSubjectiveDraft },
+                  { label: 'History', value: consultationHistoryText(historyDraft) },
+                  { label: 'Objective', value: consultationObjective },
+                  { label: 'Assessment', value: consultationAssessmentText },
+                  { label: 'Plan', value: soapPlanDraft },
+                  { label: 'Tests ordered', value: orderedConsultationTests.join(' · ') },
+                ]} />
               </>
             )}
 
@@ -6476,13 +6466,8 @@ export default function ClinicianPortal() {
               </section>
             )}
 
-            {patientDetailTab === 'vaccines' && showPregnancyContext && (
-              <section className="flex-1 min-h-0 overflow-auto p-4" aria-label="Patient pregnancy vaccines" data-testid="patient-vaccines-tab">
-                <PregnancyVaccinesPanel patientId={Number(selectedPatient.id)} patientName={selectedPatient.name} />
-              </section>
-            )}
-            {patientDetailTab === 'vaccines' && !showPregnancyContext && (
-              <p role="status" className="p-5 text-sm text-saivie-plum">Pregnancy vaccine records are available only for patients in a pregnancy care context.</p>
+            {patientDetailTab === 'vaccines' && (
+              <PatientVaccinesSection pregnancy={showPregnancyContext} patientId={Number(selectedPatient.id)} patientName={selectedPatient.name} />
             )}
 
             {patientDetailTab === 'investigations' && (
