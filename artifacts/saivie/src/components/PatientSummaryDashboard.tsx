@@ -80,7 +80,7 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
           <li>Recorded risk: {patient.riskScore?.level || "Not recorded"}. Last visit: {latest?.date || (recordsReady ? "None recorded" : "Records may be incomplete")}.</li>
         </ul>
       </PatientClinicalBrief>
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <div className="grid gap-5">
         <PreVisitInvestigations investigations={investigations} ready={recordsReady} emptyMessage="No results recorded."
           unavailableMessage="Results are loading or unavailable." onViewHistory={onRecord} />
         <PreVisitSummaryCard title="Current medications">
