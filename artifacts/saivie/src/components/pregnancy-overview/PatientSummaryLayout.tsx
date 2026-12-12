@@ -18,17 +18,17 @@ export function PatientConcernCard({ label, value, description, onEdit, editTest
   editTestId?: string;
 }) {
   return (
-    <section className="flex flex-col justify-between gap-3 rounded-[28px] bg-[#252822] px-5 py-5 text-white shadow-[0_8px_24px_rgba(33,36,31,0.12)] sm:flex-row sm:items-center sm:px-8 sm:py-6">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F0D9E5]">{label}</p>
-        <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-[1.5] text-white">{value}</p>
-        {description && <p className="mt-1.5 text-sm leading-[1.5] text-[#F0D9E5]">{description}</p>}
+    <section className="rounded-[28px] bg-[#252822] px-5 py-5 text-white shadow-[0_8px_24px_rgba(33,36,31,0.12)] sm:px-8 sm:py-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="min-w-0 text-xs font-semibold uppercase tracking-[0.16em] text-[#F0D9E5]">{label}</p>
+        {onEdit && (
+          <Button variant="outline" aria-label="Edit chief complaint" className="h-11 shrink-0 rounded-[14px] border border-white/50 bg-transparent px-[18px] text-[15px] font-semibold text-white hover:bg-white/10 hover:text-white" onClick={onEdit} data-testid={editTestId}>
+            Edit
+          </Button>
+        )}
       </div>
-      {onEdit && (
-        <Button variant="outline" aria-label="Edit chief complaint" className="h-11 shrink-0 self-end rounded-[14px] border border-white/50 bg-transparent px-[18px] text-[15px] font-semibold text-white hover:bg-white/10 hover:text-white sm:self-auto" onClick={onEdit} data-testid={editTestId}>
-          Edit
-        </Button>
-      )}
+      <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-[1.5] text-white">{value}</p>
+      {description && <p className="mt-1.5 text-sm leading-[1.5] text-[#F0D9E5]">{description}</p>}
     </section>
   );
 }
