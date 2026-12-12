@@ -9,6 +9,8 @@ import { appointmentLabel, type TrailRecord } from "@/lib/visitTrail";
 import { PregnancyOverview } from "@/components/PregnancyOverview";
 import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustration";
 import { hasHistoryValue } from "@/lib/receptionPatientHistory";
+import { PatientClinicalBrief, PatientConcernCard, PatientSummaryLayout } from "@/components/pregnancy-overview/PatientSummaryLayout";
+import { PreVisitSummaryCard } from "@/components/pregnancy-overview/PreVisitSummaryCard";
 
 export function PatientSummaryDashboard({ patient, appointmentId, complaint, checkInVitals, visits, trail, onRecord, labs, bpLogs, weightLogs, medications, pregnancy, pregnancyContext, conceptionSection, sources, onConsultation, pregnancyData, onProfile, onVitals }: {
   patient: { id?: number; name: string; history?: unknown; lmp?: string; cycleLength?: number | string; riskScore?: { level?: string; factors?: { factor: string }[] } };
@@ -44,21 +46,39 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
   const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
   const checkIn = summaryRecord(checkInVitals);
   const recordsReady = sources.every((source) => !source.loading && !source.failed);
+  const activeMedications = medications.filter((med) => !med.status || med.status.toLowerCase() === "active");
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "Not recorded" : "Not recorded";
-  if (pregnancy && pregnancyData) return <div className="relative z-0 min-h-0 flex-1 overflow-y-auto bg-saivie-page px-4 py-5 text-saivie-plum sm:px-7 sm:py-7 lg:px-10 lg:pt-7 lg:pb-16" data-testid="patient-summary-dashboard" style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}>
-    <div className="mx-auto max-w-[1560px] space-y-5">
+  if (pregnancy && pregnancyData) return <PatientSummaryLayout>
       {sources.filter((source) => source.loading || source.failed).map((source) => <p key={source.label} role={source.failed ? "alert" : "status"} className="rounded-lg border p-3 text-sm">
         {source.failed ? `${source.label} unavailable; summary may be incomplete.` : `Loading ${source.label}...`}
         {source.failed && <Button variant="link" onClick={source.retry}>Retry {source.label}</Button>}</p>)}
       <PregnancyOverview key={pregnancyData.patient.id} patient={pregnancyData.patient} appointments={pregnancyData.appointments} visits={pregnancyData.visits} labs={pregnancyData.labs} medications={medications} documents={pregnancyData.documents}
         canEdit recordsReady={pregnancyData.ready} onConsultation={onConsultation} onVitals={onVitals} onViewHistory={onRecord} />
-    </div>
-  </div>;
-  return <div className="relative z-0 min-h-0 flex-1 overflow-y-auto bg-saivie-surface-muted p-3 sm:p-5" data-testid="patient-summary-dashboard">
-    <div className="mx-auto max-w-[1500px] space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-semibold text-saivie-teal">Patient Summary</h2><p className="text-xs text-saivie-plum">{pregnancy ? "Pregnancy overview" : "Pre-consultation overview"} · {visits.length} recorded visits</p></div><Button size="sm" onClick={onConsultation}>Open consultation</Button></div>
+  </PatientSummaryLayout>;
+  return <PatientSummaryLayout>
+      <div><h2 className="text-lg font-semibold text-saivie-teal">Patient Summary</h2><p className="text-xs text-saivie-plum">{pregnancy ? "Pregnancy overview" : "Pre-consultation overview"} · {visits.length} recorded visits</p></div>
       {sources.filter((source) => source.loading || source.failed).map((source) => <div key={source.label} role={source.failed ? "alert" : "status"} className={`rounded-md border p-3 text-xs ${source.failed ? "border-rose-200 bg-rose-50 text-rose-800" : "border-saivie-border text-saivie-plum"}`}>{source.failed ? `${source.label} unavailable; overview may be incomplete.` : `Loading ${source.label.toLowerCase()}…`}{source.failed && <button type="button" className="ml-2 underline" onClick={source.retry}>Retry {source.label.toLowerCase()}</button>}</div>)}
-      <section className="grid gap-3 rounded-lg border border-saivie-border bg-saivie-ivory p-4 sm:grid-cols-3">
+      <PatientConcernCard label="Chief complaint"
+        value={complaint || (currentSurvey ? text(intake.chiefComplaint) : "Not recorded for this visit")}
+        onEdit={onConsultation} />
+      <PatientClinicalBrief onConsultation={onConsultation}>
+        <ul className="space-y-3.5 text-lg leading-[1.5] text-[#2A2622]">
+          <li>{labs.length ? `${labs.length} investigation result${labs.length === 1 ? "" : "s"} recorded.` : recordsReady ? "No investigation results recorded." : "Investigation records may be incomplete."}</li>
+          <li>{hasHistoryValue(history.allergies) || recordsReady ? `Allergies: ${text(history.allergies)}.` : "Allergy records may be incomplete."} {activeMedications.length ? `${activeMedications.length} active medicine${activeMedications.length === 1 ? "" : "s"} listed.` : recordsReady ? "No active medicines recorded." : "Medication records may be incomplete."}</li>
+          <li>Recorded risk: {patient.riskScore?.level || "Not recorded"}. Last visit: {latest?.date || (recordsReady ? "None recorded" : "Records may be incomplete")}.</li>
+        </ul>
+      </PatientClinicalBrief>
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <PreVisitSummaryCard title="Last investigations">
+          {[...labs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map((lab, i) => <p key={i} className="text-sm">{lab.date} · {lab.testName}: {recordedLabValue(lab) ?? "See report"}{lab.status ? ` · ${lab.status}` : ""}</p>)}
+          {!labs.length && <p className="text-sm">{recordsReady ? "No results recorded." : "Results are loading or unavailable."}</p>}
+        </PreVisitSummaryCard>
+        <PreVisitSummaryCard title="Current medications">
+          {activeMedications.map((med) => <p key={med.id} className="text-sm">{[med.name, med.dose, med.frequency].filter(Boolean).join(" · ")}</p>)}
+          {!activeMedications.length && <p className="text-sm">{recordsReady ? "No active medicines recorded." : "Medication records are loading or unavailable."}</p>}
+        </PreVisitSummaryCard>
+      </div>
+      <section className="grid gap-3 rounded-[28px] border border-[#EDE6D8] bg-[#FEFAF6] px-5 py-5 sm:grid-cols-3 sm:px-7 sm:py-6">
         {pregnancy ? <>
           <div><p className="text-[10px] text-saivie-plum">Gestation · LMP estimate</p><p className="mt-1 font-semibold text-saivie-teal">{pregnancyContext ? `${pregnancyContext.weeks}w ${pregnancyContext.days}d` : "Valid LMP required"}</p><p className="text-xs">{pregnancyContext?.trimester}</p></div>
           <div><p className="text-[10px] text-saivie-plum">EDD · LMP estimate</p><p className="mt-1 text-sm font-semibold text-saivie-teal">{pregnancyContext?.dueDate || "Not available"}</p></div>
@@ -69,17 +89,16 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
         <div><p className="text-[10px] text-saivie-plum">Recorded risk</p><p className="mt-1 text-sm font-semibold text-saivie-teal">{patient.riskScore?.level || "Not recorded"}</p>{patient.riskScore?.factors?.map((factor, i) => <p key={i} className="mt-1 text-xs">{factor.factor}</p>)}</div>
       </section>
       {pregnancy && conceptionSection}
-      <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-4"><h3 className="text-xs font-semibold text-saivie-teal">Today’s check-in</h3>
+      <PreVisitSummaryCard title="Today’s check-in">
         {recordsReady && ["bp", "pulse", "weight", "spo2"].every((key) => !hasHistoryValue(checkIn[key])) && <RecordScenarioIllustration scenario="vitals" pregnancy={pregnancy} decorative onAdd={onVitals} actionLabel="Record vital signs" />}
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{[["BP", checkIn.bp, "mmHg"], ["Pulse", checkIn.pulse, "bpm"], ["Weight", checkIn.weight, "kg"], ["SpO₂", checkIn.spo2, "%"]].map(([label, value, unit]) => <div key={String(label)}><p className="text-[10px]">{String(label)}</p><p className="mt-1 text-sm font-semibold">{typeof value === "number" || typeof value === "string" && value.trim() ? `${value} ${unit}` : "Not recorded"}</p></div>)}</div></section>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">{[["BP", checkIn.bp, "mmHg"], ["Pulse", checkIn.pulse, "bpm"], ["Weight", checkIn.weight, "kg"], ["SpO₂", checkIn.spo2, "%"]].map(([label, value, unit]) => <div key={String(label)}><p className="text-[10px]">{String(label)}</p><p className="mt-1 text-sm font-semibold">{typeof value === "number" || typeof value === "string" && value.trim() ? `${value} ${unit}` : "Not recorded"}</p></div>)}</div></PreVisitSummaryCard>
       <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-4"><h3 className="text-xs font-semibold text-saivie-teal">Today’s concern</h3><p className="mt-2 whitespace-pre-wrap text-sm">{complaint || (currentSurvey ? text(intake.chiefComplaint) : "Not recorded for this visit")}</p>
-          <h3 className="mt-4 text-xs font-semibold text-saivie-teal">Allergies &amp; medical history</h3>
+        <PreVisitSummaryCard title="Allergies & medical history">
           {recordsReady && !hasHistoryValue(history.allergies) && !(currentSurvey && hasHistoryValue(health.allergies)) && <RecordScenarioIllustration scenario="allergies" pregnancy={pregnancy} decorative onAdd={onProfile} actionLabel="Record allergies" />}
           <p className="mt-2 text-xs">Allergies: {text(history.allergies)}</p><p className="mt-2 text-xs">Medical: {text(history.medical)}</p>
           {currentSurvey && <><p className="mt-2 text-xs">Patient-reported conditions: {text(health.conditions)}</p><p className="mt-2 text-xs">Patient-reported allergies: {text(health.allergies)}</p><p className="mt-2 text-xs">Patient-reported medicines: {text(health.medications)}</p></>}
-        </section>
-        <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-4"><h3 className="text-xs font-semibold text-saivie-teal">Last visit · {latest?.date || "None recorded"}</h3>{latest ? <dl className="mt-2 space-y-2 text-xs">{[["Concern", latest.chiefComplaint || latest.subjective], ["Assessment", latest.assessment || latest.diagnosis], ["Plan", latest.planNotes], ["Follow-up", latest.followUpPlan]].map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd className="mt-1 whitespace-pre-wrap">{value || "Not recorded"}</dd></div>)}</dl> : <p className="mt-2 text-xs">No previous visit history.</p>}</section>
+        </PreVisitSummaryCard>
+        <PreVisitSummaryCard title={`Last visit · ${latest?.date || "None recorded"}`}>{latest ? <dl className="mt-2 space-y-2 text-xs">{[["Concern", latest.chiefComplaint || latest.subjective], ["Assessment", latest.assessment || latest.diagnosis], ["Plan", latest.planNotes], ["Follow-up", latest.followUpPlan]].map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd className="mt-1 whitespace-pre-wrap">{value || "Not recorded"}</dd></div>)}</dl> : <p className="mt-2 text-xs">No previous visit history.</p>}</PreVisitSummaryCard>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
         <Trend title="Blood pressure" unit="mmHg" points={trends.bp} paired />
@@ -90,12 +109,7 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
         {pregnancy && trends.fundalHeight.length > 0 && <Trend title="Fundal height" unit="cm" points={trends.fundalHeight} />}
         {trends.sugar.length ? trends.sugar.map((series) => <Trend key={`${series.name}-${series.unit}`} title={series.name} unit={series.unit} points={series.points} />) : <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-4"><h3 className="text-xs font-semibold text-saivie-teal">Blood sugar</h3><p className="mt-4 text-xs">No dated numeric blood sugar results recorded.</p></section>}
       </div>
-      <div className="grid gap-4 md:grid-cols-2">
-        <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-4"><h3 className="text-xs font-semibold text-saivie-teal">Pre-visit survey · patient-reported</h3>{survey.directions.length ? <><div className="mt-2 flex flex-wrap gap-1">{survey.directions.map((direction) => <span key={direction} className="rounded-full bg-saivie-sage px-2 py-1 text-[11px] text-saivie-teal">{direction}</span>)}</div><dl className="mt-3 divide-y divide-saivie-border">{surveyQuestions(survey.directions).map((question) => <div key={question} className="py-2 text-xs"><dt>{question}</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{survey.answers[question] || "Not answered"}</dd></div>)}</dl></> : <p className="mt-3 text-xs">No pre-visit topics selected for this appointment.</p>}</section>
-        <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-4"><h3 className="text-xs font-semibold text-saivie-teal">Current medications</h3>{medications.filter((med) => !med.status || med.status.toLowerCase() === "active").map((med) => <p key={med.id} className="mt-3 text-xs">{[med.name, med.dose, med.frequency].filter(Boolean).join(" · ")}</p>)}{!medications.some((med) => !med.status || med.status.toLowerCase() === "active") && <p className="mt-3 text-xs">No active medicines recorded.</p>}
-          <h3 className="mt-5 text-xs font-semibold text-saivie-teal">Recent results</h3>{[...labs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map((lab, i) => <p key={i} className="mt-2 text-xs">{lab.date} · {lab.testName}: {recordedLabValue(lab) ?? "See report"}{lab.status ? ` · ${lab.status}` : ""}</p>)}{!labs.length && <p className="mt-2 text-xs">No results recorded.</p>}
-        </section>
-      </div>
+      <PreVisitSummaryCard title="Pre-visit survey · patient-reported">{survey.directions.length ? <><div className="mt-2 flex flex-wrap gap-1">{survey.directions.map((direction) => <span key={direction} className="rounded-full bg-saivie-sage px-2 py-1 text-[11px] text-saivie-teal">{direction}</span>)}</div><dl className="mt-3 divide-y divide-saivie-border">{surveyQuestions(survey.directions).map((question) => <div key={question} className="py-2 text-xs"><dt>{question}</dt><dd className="mt-1 whitespace-pre-wrap font-medium">{survey.answers[question] || "Not answered"}</dd></div>)}</dl></> : <p className="mt-3 text-xs">No pre-visit topics selected for this appointment.</p>}</PreVisitSummaryCard>
       <section className="rounded-lg border border-saivie-border bg-saivie-ivory p-4">
         <div className="flex items-center justify-between gap-2"><h3 className="text-xs font-semibold text-saivie-teal">Visit timeline</h3>{onRecord && <Button variant="outline" size="sm" onClick={onRecord}>Open full date trail</Button>}</div>
         {trailDates ? trailDates.map((group) => <div key={group.date} className="mt-3 border-l-2 border-saivie-sage pl-3 text-xs">
@@ -107,6 +121,5 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
         </div>) : sortedVisits.map((visit) => <div key={visit.id} className="mt-3 border-l-2 border-saivie-sage pl-3 text-xs"><p className="font-semibold">{visit.date}</p><p className="mt-1">{visit.assessment || visit.diagnosis || visit.chiefComplaint || visit.subjective || "Visit recorded"}</p>{visit.planNotes && <p className="mt-1 whitespace-pre-wrap">{visit.planNotes}</p>}</div>)}
         {!(trailDates ? trailDates.length : visits.length) && <p className="mt-3 text-xs">No visits recorded.</p>}
       </section>
-    </div>
-  </div>;
+  </PatientSummaryLayout>;
 }

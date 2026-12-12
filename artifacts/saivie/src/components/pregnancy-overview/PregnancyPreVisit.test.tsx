@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PregnancyPreVisit } from "./PregnancyPreVisit";
+import { PreVisitCareTeam } from "./PreVisitCareTeam";
 
 function render(canAssign = true, receptionIntake = false) {
   return renderToStaticMarkup(
@@ -109,4 +110,21 @@ test("reception can update intake without adding clinician edit controls", () =>
   const html = render(false, true);
   assert.ok(html.includes("Update intake details"));
   assert.ok(!html.includes("Edit intake details"));
+});
+
+test("care team shows empty tasks and disables requests while pending", () => {
+  const html = renderToStaticMarkup(
+    <PreVisitCareTeam
+      missingCount={0}
+      pending
+      canAssign
+      checkInItems={["Allergies"]}
+      priorityItems={[]}
+      onAssign={() => undefined}
+      onSendCheckIn={() => undefined}
+    />,
+  );
+  assert.match(html, /Up to date/);
+  assert.match(html, /No outstanding care-team tasks are recorded/);
+  assert.match(html, /disabled=""[^>]*>Sending request…/);
 });

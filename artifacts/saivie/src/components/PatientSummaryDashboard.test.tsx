@@ -23,6 +23,37 @@ it("shows a patient dashboard with matching survey responses, not an older recor
   assert.ok(!html.includes("Save SOAP"));
 });
 
+it("uses the pre-visit layout for a non-pregnancy summary without pregnancy-only details", () => {
+  const html = renderToStaticMarkup(<PatientSummaryDashboard {...props}
+    complaint="Headache"
+    patient={{ ...props.patient, riskScore: { level: "Moderate" } }}
+    labs={[{ date: "2026-01-02", testName: "Haemoglobin", value: 12, status: "Normal" }]}
+    medications={[{ id: 1, name: "Iron", dose: "20 mg", status: "Active" }]}
+    onRecord={() => {}}
+  />);
+  const sections = ["Chief complaint", "Before you walk in", "Last investigations", "Current medications", "Allergies &amp; medical history", "Visit timeline"];
+  let position = -1;
+  for (const section of sections) {
+    const next = html.indexOf(section, position + 1);
+    assert.ok(next > position, section);
+    position = next;
+  }
+  for (const value of ["Headache", "Haemoglobin", "Iron", "Moderate", "Irregular", "Open consultation", "Open full date trail"]) {
+    assert.ok(html.includes(value), value);
+  }
+  assert.doesNotMatch(html, /pregnancy-pre-visit|Gravida \/ parity|Fetal heart rate|EDD · LMP estimate/);
+});
+
+it("does not claim empty results or medications when records are unavailable", () => {
+  const html = renderToStaticMarkup(<PatientSummaryDashboard {...props}
+    sources={[{ label: "Lab results", loading: false, failed: true, retry() {} }]} />);
+  assert.match(html, /Lab results unavailable/);
+  assert.match(html, /Retry lab results/);
+  assert.match(html, /Results are loading or unavailable/);
+  assert.match(html, /Medication records are loading or unavailable/);
+  assert.doesNotMatch(html, /No results recorded\.|No active medicines recorded\./);
+});
+
 it("general summary uses non-pregnant art only for successfully loaded missing vitals and allergies", () => {
   const empty = renderToStaticMarkup(<PatientSummaryDashboard {...props} />);
   assert.match(empty, /data-records-scenario="vitals"/);
@@ -84,8 +115,9 @@ it("doctor pregnancy summary uses saved-episode overview rather than global hist
     const html = renderToStaticMarkup(<QueryClientProvider client={client}><PatientSummaryDashboard {...props} pregnancy
       pregnancyData={{ patient: { ...props.patient, id: 1 }, appointments: [], visits: [], labs: [], ready: true }} /></QueryClientProvider>);
     assert.ok(html.includes('data-testid="pregnancy-overview"'));
-    assert.ok(html.includes("No saved pregnancy episode"));
+    assert.ok(html.includes("Before you walk in"));
+    assert.ok(html.includes("No investigation results are linked to this pregnancy."));
     assert.ok(!html.includes("Last recorded prescription"));
-    assert.ok(html.includes("Add pregnancy"));
+    assert.ok(!html.includes("Add pregnancy"));
   } finally { client.clear(); }
 });

@@ -1,6 +1,8 @@
 import React from "react";
-import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PreVisitCareTeam } from "./PreVisitCareTeam";
+import { PreVisitSummaryCard as SummaryCard } from "./PreVisitSummaryCard";
+import { PatientClinicalBrief, PatientConcernCard } from "./PatientSummaryLayout";
 
 export type PregnancyPreVisitField = {
   label: string;
@@ -42,28 +44,6 @@ function displayDate(value: string) {
         year: "numeric",
       })
     : value || "Not recorded";
-}
-
-function SummaryCard({
-  title,
-  action,
-  children,
-}: {
-  title: string;
-  action?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-[28px] border border-[#EDE6D8] bg-[#FEFAF6] px-5 py-5 text-[#2A2622] shadow-[0_8px_24px_rgba(65,38,55,0.05)] sm:px-7 sm:py-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-[22px] font-medium leading-8 text-[#2A2622]">
-          {title}
-        </h3>
-        {action}
-      </div>
-      {children}
-    </section>
-  );
 }
 
 function SmallField({ field }: { field?: PregnancyPreVisitField }) {
@@ -178,55 +158,15 @@ export function PregnancyPreVisit({
       data-testid="pregnancy-pre-visit"
       style={{ fontFamily: "'Figtree', system-ui, sans-serif" }}
     >
-      <section className="flex flex-col justify-between gap-3 rounded-[28px] bg-[#252822] px-5 py-5 text-white shadow-[0_8px_24px_rgba(33,36,31,0.12)] sm:flex-row sm:items-center sm:px-8 sm:py-6">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F0D9E5]">
-            Why she is here · chief complaint
-          </p>
-          <p className="mt-2 whitespace-pre-wrap text-[26px] font-medium leading-[1.5] tracking-[-0.01em] text-white">
-            {complaint?.value || "Not recorded"}
-          </p>
-          <p className="mt-1.5 text-sm leading-[1.5] text-[#F0D9E5]">
-            {complaint?.description || "Confirm the concern with the patient."}
-          </p>
-        </div>
-        {onConsultation && (
-          <Button
-            variant="outline"
-            className="h-11 shrink-0 rounded-[14px] border border-white/50 bg-transparent px-[18px] text-[15px] font-semibold text-white hover:bg-white/10 hover:text-white"
-            onClick={onConsultation}
-            data-testid="pregnancy-edit-complaint"
-          >
-            Edit
-          </Button>
-        )}
-      </section>
+      <PatientConcernCard
+        label="Why she is here · chief complaint"
+        value={complaint?.value || "Not recorded"}
+        description={complaint?.description || "Confirm the concern with the patient."}
+        onEdit={onConsultation}
+        editTestId="pregnancy-edit-complaint"
+      />
 
-      <section className="flex flex-col gap-3 rounded-[28px] border border-[#EDE6D8] bg-[#FEFAF6] px-5 py-5 text-[#2A2622] shadow-[0_8px_24px_rgba(65,38,55,0.05)] sm:px-8 sm:py-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#252822] text-white">
-              <Sparkles className="h-5 w-5" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#7A4A6B]">
-                Clinical copilot · 10-second brief
-              </p>
-              <h2 className="font-[Fraunces,Georgia,serif] text-[26px] font-medium leading-[1.5] tracking-[-0.01em] text-[#2A2622]">
-                Before you walk in
-              </h2>
-            </div>
-          </div>
-          {onConsultation && (
-            <Button
-              className="h-12 rounded-2xl bg-[#252822] px-7 text-[17px] font-semibold text-white hover:bg-[#3C3F3A]"
-              onClick={onConsultation}
-            >
-              Open consultation →
-            </Button>
-          )}
-        </div>
-
+      <PatientClinicalBrief onConsultation={onConsultation}>
         <ul className="space-y-3.5 text-lg leading-[1.5] text-[#2A2622]">
           <li className="flex items-start gap-3">
             <span
@@ -337,7 +277,7 @@ export function PregnancyPreVisit({
           Suggestions require clinician review. Nothing is added to the record
           without your approval.
         </p>
-      </section>
+      </PatientClinicalBrief>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <SummaryCard
@@ -529,87 +469,16 @@ export function PregnancyPreVisit({
           </p>
         </SummaryCard>
 
-        <SummaryCard
-          title="Care team"
-          action={
-            <span className="text-sm font-semibold text-[#9A5A00]">
-              {missingCount ? `${missingCount} open` : "Up to date"}
-            </span>
-          }
-        >
-          <p className="text-sm leading-5 text-saivie-plum/70">
-            Pre-visit tasks handled before you walk in.
-          </p>
-          {onOpenIntake && (
-            <Button
-              variant="outline"
-              className="h-9 rounded-lg border-saivie-border px-3 text-xs font-semibold text-[#6E415F] hover:bg-[#F4E9EF]"
-              onClick={onOpenIntake}
-            >
-              Update intake details
-            </Button>
-          )}
-          {checkInItems.length > 0 && (
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-saivie-plum/70">
-                To collect
-              </p>
-              <ul className="mt-2 flex flex-wrap gap-2">
-                {checkInItems.map((item) => (
-                  <li
-                    key={item}
-                    className="rounded-full border border-saivie-border bg-[#F8F3E4] px-2.5 py-1 text-[11px] text-saivie-plum"
-                  >
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              <Button
-                className="mt-2 h-9 rounded-xl bg-[#21241F] px-4 text-xs font-semibold text-white hover:bg-[#3C3F3A]"
-                disabled={!canAssign || pending}
-                onClick={onSendCheckIn}
-              >
-                {pending ? "Sending request…" : "Send check-in request"}
-              </Button>
-            </div>
-          )}
-          {priorityItems.length ? (
-            <ul className="divide-y divide-[#EDE6D8]">
-              {priorityItems.map((item) => (
-                <li
-                  key={item.label}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <span className="min-w-0 flex-1 text-sm leading-5 text-saivie-plum">
-                    {item.label}
-                  </span>
-                  {canAssign && item.action && (
-                    <Button
-                      variant="link"
-                      size="sm"
-                      className="h-auto p-0 text-sm font-semibold text-[#6E415F]"
-                      disabled={pending}
-                      onClick={() => onAssign(item)}
-                    >
-                      {pending ? "Assigning…" : item.button || "Assign to reception"}
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="flex items-center gap-2 border-t border-saivie-border py-3 text-sm font-semibold text-[#176B4B]">
-              <span aria-hidden="true">✓</span>
-              No outstanding care-team tasks are recorded.
-            </p>
-          )}
-          {!canAssign && !onOpenIntake && (
-            <p className="text-xs leading-[18px] text-saivie-plum/70">
-              This view is read-only. Patient details are not entered by the
-              clinician here.
-            </p>
-          )}
-        </SummaryCard>
+        <PreVisitCareTeam
+          missingCount={missingCount}
+          pending={pending}
+          canAssign={canAssign}
+          checkInItems={checkInItems}
+          priorityItems={priorityItems}
+          onAssign={onAssign}
+          onSendCheckIn={onSendCheckIn}
+          onOpenIntake={onOpenIntake}
+        />
       </div>
     </div>
   );
