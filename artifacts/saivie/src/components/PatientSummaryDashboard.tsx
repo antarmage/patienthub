@@ -2,7 +2,7 @@ import React from "react";
 import { MeasurementTrend as Trend } from "@/components/MeasurementTrend";
 import { Button } from "@/components/ui/button";
 import { consultationSurveyForVisit, surveyQuestions } from "@/lib/consultationSurvey";
-import { recordedLabValue } from "@/lib/labReading";
+import { exactLabNumber, recordedLabValue } from "@/lib/labReading";
 import { summaryRecord, summaryTrends, trailMeasurements, type SummaryLab, type SummaryVisit } from "@/lib/patientSummary";
 import { receptionVisitDates } from "@/lib/receptionVisitDates";
 import { appointmentLabel, type TrailRecord } from "@/lib/visitTrail";
@@ -11,6 +11,7 @@ import { RecordScenarioIllustration } from "@/components/RecordScenarioIllustrat
 import { hasHistoryValue } from "@/lib/receptionPatientHistory";
 import { PatientClinicalBrief, PatientConcernCard, PatientSummaryLayout } from "@/components/pregnancy-overview/PatientSummaryLayout";
 import { PreVisitSummaryCard } from "@/components/pregnancy-overview/PreVisitSummaryCard";
+import { PreVisitInvestigations } from "@/components/pregnancy-overview/PreVisitInvestigations";
 
 export function PatientSummaryDashboard({ patient, appointmentId, complaint, checkInVitals, visits, trail, onRecord, labs, bpLogs, weightLogs, medications, pregnancy, pregnancyContext, conceptionSection, sources, onConsultation, pregnancyData, onProfile, onVitals }: {
   patient: { id?: number; name: string; history?: unknown; lmp?: string; cycleLength?: number | string; riskScore?: { level?: string; factors?: { factor: string }[] } };
@@ -47,6 +48,17 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
   const checkIn = summaryRecord(checkInVitals);
   const recordsReady = sources.every((source) => !source.loading && !source.failed);
   const activeMedications = medications.filter((med) => !med.status || med.status.toLowerCase() === "active");
+  const investigations = [...labs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map((lab, index) => {
+    const details = summaryRecord(lab.results);
+    const rawValue = typeof details.rawValue === "string" && details.rawValue.trim() ? details.rawValue : lab.value == null ? "" : String(lab.value);
+    const status = [lab.status, details.status, details.flag].find((value): value is string => typeof value === "string" && !!value.trim());
+    const referenceRange = typeof details.referenceRange === "string" ? details.referenceRange.trim() : "";
+    return {
+      id: `${lab.date}:${lab.testName}:${index}`, date: lab.date, testName: lab.testName,
+      value: recordedLabValue(lab) ?? "See report", numericValue: exactLabNumber(rawValue),
+      status, referenceRange,
+    };
+  });
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "Not recorded" : "Not recorded";
   if (pregnancy && pregnancyData) return <PatientSummaryLayout>
       {sources.filter((source) => source.loading || source.failed).map((source) => <p key={source.label} role={source.failed ? "alert" : "status"} className="rounded-lg border p-3 text-sm">
@@ -69,10 +81,8 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
         </ul>
       </PatientClinicalBrief>
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <PreVisitSummaryCard title="Last investigations">
-          {[...labs].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map((lab, i) => <p key={i} className="text-sm">{lab.date} · {lab.testName}: {recordedLabValue(lab) ?? "See report"}{lab.status ? ` · ${lab.status}` : ""}</p>)}
-          {!labs.length && <p className="text-sm">{recordsReady ? "No results recorded." : "Results are loading or unavailable."}</p>}
-        </PreVisitSummaryCard>
+        <PreVisitInvestigations investigations={investigations} ready={recordsReady} emptyMessage="No results recorded."
+          unavailableMessage="Results are loading or unavailable." onViewHistory={onRecord} />
         <PreVisitSummaryCard title="Current medications">
           {activeMedications.map((med) => <p key={med.id} className="text-sm">{[med.name, med.dose, med.frequency].filter(Boolean).join(" · ")}</p>)}
           {!activeMedications.length && <p className="text-sm">{recordsReady ? "No active medicines recorded." : "Medication records are loading or unavailable."}</p>}

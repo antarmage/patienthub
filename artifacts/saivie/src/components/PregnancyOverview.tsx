@@ -26,6 +26,7 @@ import {
 import { historyRecord, historyText } from "@/lib/receptionPatientHistory";
 import { appointmentLabel, visitTrail } from "@/lib/visitTrail";
 import { summaryTrends, type SummaryLab } from "@/lib/patientSummary";
+import { exactLabNumber } from "@/lib/labReading";
 import {
   PregnancyPreVisit,
   type PregnancyPreVisitInvestigation,
@@ -476,6 +477,7 @@ export function PregnancyOverview({
         testName: historyText(lab.testName) || "Investigation",
         date: historyText(lab.date),
         value: [rawValue, unit].filter(Boolean).join(" ") || "See report",
+        numericValue: exactLabNumber(rawValue),
         status:
           historyText(lab.status) ||
           historyText(resultDetails.status) ||

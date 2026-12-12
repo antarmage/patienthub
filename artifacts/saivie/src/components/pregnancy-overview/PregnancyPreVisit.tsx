@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { PreVisitCareTeam } from "./PreVisitCareTeam";
 import { PreVisitSummaryCard as SummaryCard } from "./PreVisitSummaryCard";
 import { PatientClinicalBrief, PatientConcernCard } from "./PatientSummaryLayout";
+import { isFlaggedInvestigation, PreVisitInvestigations, type PreVisitInvestigation } from "./PreVisitInvestigations";
 
 export type PregnancyPreVisitField = {
   label: string;
@@ -16,14 +17,7 @@ export type PregnancyPriorityItem = {
   action?: () => void;
 };
 
-export type PregnancyPreVisitInvestigation = {
-  id: string;
-  testName: string;
-  date: string;
-  value: string;
-  status?: string;
-  referenceRange?: string;
-};
+export type PregnancyPreVisitInvestigation = PreVisitInvestigation;
 
 export type PregnancyPreVisitMedication = {
   id: number;
@@ -126,9 +120,7 @@ export function PregnancyPreVisit({
   const activeMedications = medications.filter(
     (medicine) => !medicine.status || medicine.status.toLowerCase() === "active",
   );
-  const flaggedInvestigations = investigations.filter((investigation) =>
-    /low|high|abnormal|critical/i.test(investigation.status || ""),
-  );
+  const flaggedInvestigations = investigations.filter((investigation) => isFlaggedInvestigation(investigation.status));
   const investigationsWithStatus = investigations.filter(
     (investigation) => investigation.status,
   );
@@ -280,87 +272,8 @@ export function PregnancyPreVisit({
       </PatientClinicalBrief>
 
       <div className="grid items-start gap-5 lg:grid-cols-2">
-        <SummaryCard
-          title="Last investigations"
-          action={
-            onViewHistory ? (
-              <Button
-                variant="link"
-                size="sm"
-                className="h-auto p-0 text-[15px] font-semibold text-[#7A4A6B]"
-                onClick={onViewHistory}
-              >
-                All results →
-              </Button>
-            ) : undefined
-          }
-        >
-          <p className="text-sm leading-[1.5] text-[#6E655F]">
-            {investigations[0]?.date
-              ? `${displayDate(investigations[0].date)} · `
-              : ""}
-            {flaggedInvestigations.length
-              ? `${flaggedInvestigations.length} result${flaggedInvestigations.length === 1 ? "" : "s"} with recorded flags`
-              : investigations.length
-                ? `${investigations.length} recent result${investigations.length === 1 ? "" : "s"}`
-                : investigationsReady
-                  ? "No linked results"
-                  : "Records loading or unavailable"}
-          </p>
-          {investigations.length ? (
-            <ul className="space-y-2">
-              {investigations.map((investigation) => {
-                const hasFlag = /low|high|abnormal|critical/i.test(
-                  investigation.status || "",
-                );
-                return (
-                  <li
-                    key={investigation.id}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${
-                      hasFlag
-                        ? "border-[#EFC7BF] bg-[#F8E6E1]"
-                        : "border-[#EDE6D8] bg-[#FEFAF6]"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-[17px] font-semibold leading-6 text-[#2A2622]">
-                        {investigation.testName}
-                      </p>
-                      <p className="mt-0.5 text-[13px] leading-5 text-[#6E655F]">
-                        {investigation.referenceRange
-                          ? `Ref ${investigation.referenceRange} · `
-                          : ""}
-                        {displayDate(investigation.date)}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-[17px] font-semibold leading-6 text-[#2A2622]">
-                        {investigation.value}
-                      </p>
-                      {investigation.status && (
-                        <p
-                          className={`mt-1 inline-block rounded-full px-2.5 py-[3px] text-xs font-bold uppercase ${
-                            hasFlag
-                              ? "bg-[#974946] text-white"
-                              : "bg-[#E5F6ED] text-[#0E6B47]"
-                          }`}
-                        >
-                          {investigation.status}
-                        </p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <p className="text-sm leading-5 text-saivie-plum/70">
-              {investigationsReady
-                ? "No investigation results are linked to this pregnancy."
-                : "Investigation records are loading or unavailable."}
-            </p>
-          )}
-        </SummaryCard>
+        <PreVisitInvestigations investigations={investigations} ready={investigationsReady}
+          emptyMessage="No investigation results are linked to this pregnancy." onViewHistory={onViewHistory} />
 
         <SummaryCard
           title="Current medicines"
