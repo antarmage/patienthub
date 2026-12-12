@@ -72,6 +72,7 @@ import { PcosCycleHistory } from "@/components/PcosCycleHistory";
 import { PerimenopauseExamination } from "@/components/PerimenopauseExamination";
 import { TerminationExamination } from "@/components/TerminationExamination";
 import { DischargeExamination } from "@/components/DischargeExamination";
+import { GenomeInsightsBadge, GenomeInsightsPanel, PostOpDetailedView } from "@/components/ClinicianIntegratedRecords";
 import { suggestDiagnoses } from "@/lib/diagnosisSuggestions";
 import { EndometriosisExamination } from "@/components/EndometriosisExamination";
 import { endometriosisExaminationObjective, endometriosisVisitExamination, readEndometriosisExamination, relevantEndometriosisExamination, type EndometriosisExamination as EndometriosisExam } from "@/lib/endometriosisExamination";
@@ -130,7 +131,6 @@ import {
   CreditCard,
   MapPin,
   X,
-  ExternalLink,
   Loader2,
   Upload,
   Pencil,
@@ -255,243 +255,6 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
-
-function PostOpObservationsCard({ patientId: _patientId }: { patientId: number }) {
-  return (
-    <Card className="shadow-sm border-sky-200 bg-sky-50/30">
-      <CardHeader className="py-3 border-b border-sky-100">
-        <CardTitle className="text-sm font-bold text-saivie-plum flex items-center gap-2">
-          <Stethoscope className="w-4 h-4 text-sky-500" /> Post-Op Observations
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="p-4 flex items-center justify-between gap-4">
-        <p className="text-xs text-saivie-plum">Post-op vitals are recorded by nursing staff on the SaivieRecover ward tablet. Open the full Post-Op tab to review or go to SaivieRecover directly.</p>
-        <a
-          href="/recover/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 bg-saivie-ivory border border-sky-200 px-3 py-1.5 rounded-lg hover:bg-sky-50 transition-colors whitespace-nowrap"
-        >
-          <ExternalLink className="w-3 h-3" /> SaivieRecover
-        </a>
-      </CardContent>
-    </Card>
-  );
-}
-
-function PostOpDetailedView({ patientId: _patientId, patientName }: { patientId: number; patientName: string }) {
-  return (
-    <div className="max-w-4xl mx-auto space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-saivie-plum">Post-Op Observations</h2>
-          <p className="text-sm text-saivie-plum mt-0.5">{patientName} — nursing ward record</p>
-        </div>
-        <a
-          href="/recover/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 text-sm font-semibold text-sky-700 bg-sky-50 border border-sky-200 px-4 py-2 rounded-xl hover:bg-sky-100 transition-colors"
-        >
-          <ExternalLink className="w-4 h-4" /> Open SaivieRecover
-        </a>
-      </div>
-
-      <Card className="shadow-sm border-saivie-border">
-        <CardContent className="p-10 text-center">
-          <div className="w-16 h-16 bg-sky-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <Stethoscope className="w-8 h-8 text-sky-400" />
-          </div>
-          <p className="text-saivie-plum font-semibold text-base mb-2">Post-op data lives in SaivieRecover</p>
-          <p className="text-saivie-plum text-sm mb-6 max-w-sm mx-auto">
-            Post-operative observations are recorded by nursing staff on the dedicated ward tablet. Open SaivieRecover to view vitals, pain scores, and wound assessments for {patientName}.
-          </p>
-          <a
-            href="/recover/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 px-6 py-3 rounded-xl transition-colors shadow-sm"
-          >
-            <ExternalLink className="w-4 h-4" /> Open SaivieRecover Tablet App
-          </a>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-function GenomeInsightsBadge({ patientId }: { patientId: number }) {
-  const { data } = useQuery({
-    queryKey: [`/api/genome/results/patient`, patientId],
-    queryFn: async () => {
-      const res = await fetch(`/api/genome/results/patient`, {
-        headers: { "X-Patient-Id": String(patientId) },
-      });
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  });
-  if (!data) return null;
-  return (
-    <Badge
-      variant="outline"
-      className="text-[10px] h-[18px] border-yellow-400 text-yellow-700 bg-yellow-50 font-semibold px-1.5 flex items-center gap-1"
-    >
-      <Dna className="w-2.5 h-2.5" /> Genome Insights
-    </Badge>
-  );
-}
-
-function GenomeInsightsPanel({ patientId, patientName }: { patientId: number; patientName: string }) {
-  const { data, isLoading } = useQuery({
-    queryKey: [`/api/genome/results/patient`, patientId],
-    queryFn: async () => {
-      const res = await fetch(`/api/genome/results/patient`, {
-        headers: { "X-Patient-Id": String(patientId) },
-      });
-      if (!res.ok) return null;
-      return res.json();
-    },
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  });
-
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-16 text-saivie-plum">
-        <div className="text-center space-y-2">
-          <Dna className="w-8 h-8 mx-auto animate-pulse text-yellow-500" />
-          <p className="text-sm">Loading genome data…</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!data) {
-    return (
-      <div className="flex items-center justify-center py-16 text-saivie-plum">
-        <div className="text-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-saivie-sage flex items-center justify-center mx-auto">
-            <Dna className="w-7 h-7 text-saivie-plum" />
-          </div>
-          <p className="text-sm font-medium text-saivie-plum">No genome data on file</p>
-          <p className="text-xs text-saivie-plum max-w-xs">{patientName} has not yet uploaded a genome file through the SaivieGene app.</p>
-        </div>
-      </div>
-    );
-  }
-
-  const riskBadge = (risk: string) => {
-    if (risk === "high") return "bg-red-100 text-red-700";
-    if (risk === "moderate") return "bg-amber-100 text-amber-700";
-    return "bg-emerald-100 text-emerald-700";
-  };
-  const likeliBadge = (l: string) => {
-    if (l === "elevated") return "bg-rose-100 text-rose-700";
-    if (l === "reduced") return "bg-emerald-100 text-emerald-700";
-    return "bg-saivie-sage text-saivie-plum";
-  };
-  const pgxBadge = (r: string) => {
-    if (r === "poor") return "bg-red-100 text-red-700";
-    if (r === "sensitive") return "bg-orange-100 text-orange-700";
-    if (r === "rapid") return "bg-blue-100 text-blue-700";
-    return "bg-saivie-sage text-saivie-plum";
-  };
-
-  const highRisks = (data.healthRisks ?? []).filter((r: any) => r.risk === "high");
-
-  return (
-    <div className="max-w-4xl mx-auto space-y-5">
-      {/* Summary header */}
-      <Card className="shadow-sm border-yellow-200 bg-gradient-to-r from-yellow-50 to-amber-50">
-        <CardContent className="py-4 px-5">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-yellow-100 flex items-center justify-center">
-                <Dna className="w-5 h-5 text-yellow-700" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-saivie-plum">Genome Analysis on File</p>
-                <p className="text-xs text-saivie-plum">{(data.snpCount ?? 0).toLocaleString()} SNPs analysed · {data.fileName}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4 text-center">
-              <div><p className="text-lg font-bold text-red-600">{highRisks.length}</p><p className="text-[10px] text-saivie-plum uppercase tracking-wide">High Risks</p></div>
-              <div><p className="text-lg font-bold text-saivie-teal">{(data.pharmacogenomics ?? []).filter((p: any) => p.response !== "normal").length}</p><p className="text-[10px] text-saivie-plum uppercase tracking-wide">Drug Flags</p></div>
-              <div><p className="text-lg font-bold text-saivie-plum">{(data.predispositions ?? []).length}</p><p className="text-[10px] text-saivie-plum uppercase tracking-wide">Predispositions</p></div>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Health Risks */}
-      {(data.healthRisks ?? []).length > 0 && (
-        <Card className="shadow-sm border-saivie-border">
-          <CardHeader className="py-3 px-4 border-b border-saivie-border bg-saivie-surface-muted/50">
-            <CardTitle className="text-xs font-bold text-saivie-plum uppercase tracking-wide">🛡 Health Risks</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {(data.healthRisks ?? []).map((r: any, i: number) => (
-              <div key={i} className="flex items-start justify-between px-4 py-3 border-b border-saivie-border last:border-0 gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-saivie-plum">{r.name}</p>
-                  <p className="text-xs text-saivie-plum mt-0.5 line-clamp-2">{r.description}</p>
-                </div>
-                <Badge className={`shrink-0 text-[10px] border-none font-semibold ${riskBadge(r.risk)}`}>{r.risk?.toUpperCase()}</Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Pharmacogenomics flags */}
-      {(data.pharmacogenomics ?? []).length > 0 && (
-        <Card className="shadow-sm border-saivie-border">
-          <CardHeader className="py-3 px-4 border-b border-saivie-border bg-saivie-surface-muted/50">
-            <CardTitle className="text-xs font-bold text-saivie-plum uppercase tracking-wide">💊 Pharmacogenomic Flags</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {(data.pharmacogenomics ?? []).map((pgx: any, i: number) => (
-              <div key={i} className="px-4 py-3 border-b border-saivie-border last:border-0">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <p className="text-sm font-semibold text-saivie-plum">{pgx.drug}</p>
-                  <Badge className={`shrink-0 text-[10px] border-none font-semibold ${pgxBadge(pgx.response)}`}>{pgx.response?.toUpperCase()}</Badge>
-                </div>
-                <p className="text-[11px] font-mono text-blue-600 mb-1">Gene: {pgx.gene}</p>
-                <p className="text-xs text-saivie-plum italic">{pgx.recommendation}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Predispositions */}
-      {(data.predispositions ?? []).length > 0 && (
-        <Card className="shadow-sm border-saivie-border">
-          <CardHeader className="py-3 px-4 border-b border-saivie-border bg-saivie-surface-muted/50">
-            <CardTitle className="text-xs font-bold text-saivie-plum uppercase tracking-wide">🧬 Predispositions</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            {(data.predispositions ?? []).map((p: any, i: number) => (
-              <div key={i} className="flex items-start justify-between px-4 py-3 border-b border-saivie-border last:border-0 gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-saivie-plum">{p.name}</p>
-                  <p className="text-[11px] font-mono text-blue-600">{p.gene}</p>
-                  <p className="text-xs text-saivie-plum mt-0.5 line-clamp-2">{p.description}</p>
-                </div>
-                <Badge className={`shrink-0 text-[10px] border-none font-semibold ${likeliBadge(p.likelihood)}`}>{p.likelihood?.toUpperCase()}</Badge>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      )}
-
-      <p className="text-[10px] text-saivie-plum text-center pb-2">For informational purposes only. Not a substitute for clinical judgement.</p>
-    </div>
-  );
-}
 
 export default function ClinicianPortal() {
   const { toast } = useToast();
@@ -6750,7 +6513,7 @@ export default function ClinicianPortal() {
               {/* Detailed View (Right) - Intelligent Dashboard */}
               <div className="flex-1 overflow-y-auto bg-saivie-surface-muted/50 p-6">
                 {patientDetailTab === 'postop' && (
-                  <PostOpDetailedView patientId={selectedPatient.id} patientName={selectedPatient.name} />
+                  <PostOpDetailedView patientName={selectedPatient.name} />
                 )}
                 {patientDetailTab === 'genome' && (
                   <GenomeInsightsPanel patientId={selectedPatient.id} patientName={selectedPatient.name} />
