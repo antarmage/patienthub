@@ -26,8 +26,12 @@ test("patient navigation cannot open the retired detail screen", () => {
   assert.ok(destinations.includes("medicine"));
   assert.ok(destinations.includes("investigations"));
   assert.ok(destinations.includes("surgery"));
-  assert.ok(destinations.every((destination) => ["summary", "consultation", "record", "medicine", "vaccines", "investigations", "surgery", "postop", "genome", "menopause"].includes(destination)));
+  assert.ok(destinations.every((destination) => ["summary", "consultation", "record", "medicine", "vaccines", "investigations", "surgery", "postop", "menopause"].includes(destination)));
   assert.doesNotMatch(source, /openRecordSection|ConsultationOrderDialogs/);
+});
+
+test("patient workspace no longer exposes genome navigation or results", () => {
+  assert.doesNotMatch(source, /GenomeInsights|['"]genome['"]|>Genome</);
 });
 
 test("pregnancy overview exposes the pre-visit context and direct patient tabs", () => {

@@ -16,6 +16,12 @@ test("patient links default to summary and invalid sections are not restored", (
   });
 });
 
+test("retired genome links open the patient summary", () => {
+  assert.deepEqual(readClinicianNavigation("patientId=991&tab=genome"), {
+    view: "patient_detail", tab: "summary", step: "reason",
+  });
+});
+
 test("pregnancy vaccine tab survives refresh in the patient URL", () => {
   const search = clinicianNavigationSearch("", {
     view: "patient_detail", patientId: 991, tab: "vaccines", step: "reason",

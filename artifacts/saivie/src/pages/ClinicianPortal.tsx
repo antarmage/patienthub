@@ -72,7 +72,8 @@ import { PcosCycleHistory } from "@/components/PcosCycleHistory";
 import { PerimenopauseExamination } from "@/components/PerimenopauseExamination";
 import { TerminationExamination } from "@/components/TerminationExamination";
 import { DischargeExamination } from "@/components/DischargeExamination";
-import { GenomeInsightsBadge, GenomeInsightsPanel, PostOpDetailedView } from "@/components/ClinicianIntegratedRecords";
+import { PostOpDetailedView } from "@/components/PostOpDetailedView";
+import { RiskAssessmentDialog } from "@/components/RiskAssessmentDialog";
 import { suggestDiagnoses } from "@/lib/diagnosisSuggestions";
 import { EndometriosisExamination } from "@/components/EndometriosisExamination";
 import { endometriosisExaminationObjective, endometriosisVisitExamination, readEndometriosisExamination, relevantEndometriosisExamination, type EndometriosisExamination as EndometriosisExam } from "@/lib/endometriosisExamination";
@@ -286,7 +287,7 @@ export default function ClinicianPortal() {
   const [pregnancyVitalsOpen, setPregnancyVitalsOpen] = useState(false);
   const [activeSettingsTab, setActiveSettingsTab] = useState("profile");
   const [patientDetailTab, setPatientDetailTab] = useState<PatientDetailTab>(initialLocation.tab);
-  const isPatientOverview = patientDetailTab !== 'postop' && patientDetailTab !== 'genome';
+  const isPatientOverview = patientDetailTab !== 'postop';
   const [consultationStep, setConsultationStep] = useState<ConsultationStep>(initialLocation.step);
   const [consultationClockNow, setConsultationClockNow] = useState(() => Date.now());
   useEffect(() => {
@@ -594,7 +595,6 @@ export default function ClinicianPortal() {
     ...(showPregnancyContext ? [{ id: 'vaccines' as const, label: 'Vaccines' }] : []),
     { id: 'investigations', label: 'Investigations' },
     { id: 'postop', label: 'Post-Op' },
-    { id: 'genome', label: 'Genome' },
   ];
 
   const clinicalNotesQuery = useQuery({
@@ -5144,7 +5144,6 @@ export default function ClinicianPortal() {
                                  {selectedPatient.status}
                                </Badge>
                              )}
-                             <GenomeInsightsBadge patientId={selectedPatient.id} />
                           </div>
                        </div>
                     </div>
@@ -5282,7 +5281,6 @@ export default function ClinicianPortal() {
                     <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('investigations'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Investigations</button>
                     <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('surgery'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Surgery planning</button>
                     <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('postop'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Post-Op</button>
-                    <button type="button" className="min-h-11 rounded-lg px-3 text-left text-sm text-saivie-plum hover:bg-saivie-surface-muted" onClick={(event) => { setPatientDetailTab('genome'); event.currentTarget.closest('details')?.removeAttribute('open'); }}>Genome</button>
                   </div>
                 </details>
                   : <div className="flex min-w-max items-center gap-4" role="group" aria-label="Patient overview tabs">
@@ -6515,111 +6513,24 @@ export default function ClinicianPortal() {
                 {patientDetailTab === 'postop' && (
                   <PostOpDetailedView patientName={selectedPatient.name} />
                 )}
-                {patientDetailTab === 'genome' && (
-                  <GenomeInsightsPanel patientId={selectedPatient.id} patientName={selectedPatient.name} />
-                )}
               </div>
             </div>
           </div>
         )}
       </main>
 
-      {/* Risk Assessment Dialog */}
-      <Dialog open={!!riskDialogPatient} onOpenChange={() => setRiskDialogPatient(null)}>
-        <DialogContent className="max-w-lg" data-testid="dialog-risk-assessment">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base">
-              <AlertTriangle className="w-4 h-4 text-rose-500" />
-              Risk Assessment — {riskDialogPatient?.name}
-            </DialogTitle>
-          </DialogHeader>
-          {riskDialogPatient?.riskScore && (
-            <div className="space-y-4 mt-1">
-              {/* Level + Score */}
-              <div className="flex items-center gap-3">
-                <div className={`text-2xl font-bold tabular-nums ${
-                  riskDialogPatient.riskScore.reviewRequired ? 'text-saivie-plum' :
-                  riskDialogPatient.riskScore.level === 'Critical' ? 'text-red-600' :
-                  riskDialogPatient.riskScore.level === 'High' ? 'text-orange-600' :
-                  riskDialogPatient.riskScore.level === 'Medium' ? 'text-amber-600' : 'text-emerald-600'
-                }`}>{riskDialogPatient.riskScore.reviewRequired ? "Review" : `${riskDialogPatient.riskScore.score}/100`}</div>
-                <div>
-                  <Badge className={`text-xs border-none ${
-                    riskDialogPatient.riskScore.reviewRequired ? 'bg-saivie-ivory text-saivie-plum' :
-                    riskDialogPatient.riskScore.level === 'Critical' ? 'bg-red-100 text-red-700' :
-                    riskDialogPatient.riskScore.level === 'High' ? 'bg-orange-100 text-orange-700' :
-                    riskDialogPatient.riskScore.level === 'Medium' ? 'bg-amber-100 text-amber-700' :
-                    'bg-emerald-100 text-emerald-700'
-                  }`}>{riskDialogPatient.riskScore.reviewRequired ? "Assessment needs review" : `${riskDialogPatient.riskScore.level} Risk`}</Badge>
-                  <p className="text-[10px] text-saivie-plum mt-0.5">
-                    Updated {riskDialogPatient.riskScore.updatedAt ? new Date(riskDialogPatient.riskScore.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'recently'}
-                  </p>
-                </div>
-                {riskDialogPatient.riskScore.reviewRequired && <p role="alert" className="rounded-lg border p-3 text-xs">
-                  {riskDialogPatient.riskScore.summary} Original recorded assessment: {riskDialogPatient.riskScore.originalLevel} ({riskDialogPatient.riskScore.originalScore}/100). It has not been deleted or changed.
-                </p>}
-              </div>
-
-              {/* Risk Factors */}
-              {riskDialogPatient.riskScore.factors?.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-saivie-plum uppercase tracking-wide mb-2">Risk Factors</p>
-                  <div className="space-y-2">
-                    {riskDialogPatient.riskScore.factors.map((f: any, i: number) => (
-                      <div key={i} className={`flex items-start gap-2 p-2.5 rounded-lg text-xs ${
-                        f.severity === 'high' ? 'bg-red-50 border border-red-100' :
-                        f.severity === 'medium' ? 'bg-amber-50 border border-amber-100' :
-                        'bg-saivie-surface-muted border border-saivie-border'
-                      }`}>
-                        <span className={`mt-0.5 shrink-0 w-1.5 h-1.5 rounded-full ${
-                          f.severity === 'high' ? 'bg-red-500' :
-                          f.severity === 'medium' ? 'bg-amber-500' : 'bg-slate-400'
-                        }`} />
-                        <div>
-                          <p className="font-semibold text-saivie-plum">{f.factor}</p>
-                          <p className="text-saivie-plum mt-0.5">{f.detail}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Recommendations */}
-              {riskDialogPatient.riskScore.recommendations?.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-saivie-plum uppercase tracking-wide mb-2">Recommended Actions</p>
-                  <ul className="space-y-1.5">
-                    {riskDialogPatient.riskScore.recommendations.map((r: string, i: number) => (
-                      <li key={i} className="flex items-start gap-2 text-xs text-saivie-plum">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                        {r}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {/* Re-score button */}
-              <Button
-                size="sm"
-                variant="outline"
-                className="w-full text-xs mt-1"
-                data-testid="btn-rescore-patient"
-                onClick={async () => {
-                  setScoringPatientId(riskDialogPatient.id);
-                  await fetch(`/api/patients/${riskDialogPatient.id}/risk-score`, { method: 'POST' });
-                  queryClient.invalidateQueries({ queryKey: ['/api/patients', clinicianProvider?.id] });
-                  setScoringPatientId(null);
-                  setRiskDialogPatient(null);
-                }}
-              >
-                {scoringPatientId === riskDialogPatient?.id ? <><Loader2 className="w-3 h-3 animate-spin mr-1.5" />Scoring…</> : <><Sparkles className="w-3 h-3 mr-1.5 text-saivie-teal" />Re-score with AI</>}
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <RiskAssessmentDialog
+        patient={riskDialogPatient}
+        scoringPatientId={scoringPatientId}
+        onClose={() => setRiskDialogPatient(null)}
+        onRescore={async (patientId) => {
+          setScoringPatientId(patientId);
+          await fetch(`/api/patients/${patientId}/risk-score`, { method: 'POST' });
+          queryClient.invalidateQueries({ queryKey: ['/api/patients', clinicianProvider?.id] });
+          setScoringPatientId(null);
+          setRiskDialogPatient(null);
+        }}
+      />
     </div>
   );
 }
