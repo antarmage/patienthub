@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PregnancyPreVisit } from "./PregnancyPreVisit";
 import { PreVisitCareTeam } from "./PreVisitCareTeam";
 import { PreVisitInvestigations } from "./PreVisitInvestigations";
+import { PatientConcernCard } from "./PatientSummaryLayout";
 
 function render(canAssign = true, receptionIntake = false) {
   return renderToStaticMarkup(
@@ -98,6 +99,15 @@ test("pre-visit layout shows complaint, brief, investigations, medicines and car
   assert.ok(html.includes("text-[#6E415F]"));
   assert.doesNotMatch(html, /#5B3FD0|#FAF9FD|#1E1B3A/);
   assert.ok(!html.includes("Review in consultation"));
+});
+
+test("chief complaint retains the recorded text and exposes a clearly labelled edit action", () => {
+  const html = renderToStaticMarkup(<PatientConcernCard label="Chief complaint" value={"First concern\nSecond concern"}
+    description="From reception" onEdit={() => undefined} />);
+  assert.match(html, /First concern\nSecond concern/);
+  assert.match(html, /From reception/);
+  assert.match(html, /aria-label="Edit chief complaint"/);
+  assert.doesNotMatch(renderToStaticMarkup(<PatientConcernCard label="Chief complaint" value="Not recorded" />), /<button/);
 });
 
 test("read-only pre-visit hides care-team assignment controls", () => {
