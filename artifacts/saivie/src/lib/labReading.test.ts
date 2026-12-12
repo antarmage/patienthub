@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exactLabNumber, recordedLabValue } from "./labReading";
+import { exactLabNumber, recordedLabReferenceRange, recordedLabValue } from "./labReading";
 
 test("retains exact numeric values without changing qualifiers or qualitative results", () => {
   assert.equal(exactLabNumber("0.01"), 0.01);
@@ -41,4 +41,12 @@ test("shows exact imported qualifiers and qualitative values in summaries and ev
   );
   assert.equal(recordedLabValue({ value: 0, unit: "mg" }), "0 mg");
   assert.equal(recordedLabValue({ results: [] }), null);
+});
+
+test("uses recorded reference text or valid numeric limits without inventing a range", () => {
+  assert.equal(recordedLabReferenceRange({ results: { referenceRange: "< 5" }, referenceMin: 1, referenceMax: 5 }), "< 5");
+  assert.equal(recordedLabReferenceRange({ referenceMin: 0, referenceMax: 5 }), "0–5");
+  assert.equal(recordedLabReferenceRange({ referenceMin: 5, referenceMax: 1 }), undefined);
+  assert.equal(recordedLabReferenceRange({ referenceMin: 0, referenceMax: Infinity }), undefined);
+  assert.equal(recordedLabReferenceRange({ referenceMin: 0 }), undefined);
 });

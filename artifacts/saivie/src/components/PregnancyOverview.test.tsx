@@ -68,7 +68,7 @@ const patient = {
     },
   },
 };
-const records = {
+const records: { appointments: Record<string, unknown>[]; visits: Record<string, unknown>[]; labs: Record<string, unknown>[] } = {
   appointments: [
     {
       id: 1,
@@ -154,6 +154,15 @@ test("current pregnancy pre-visit shows the requested clinical baseline fields",
   assert.match(html, /Hypothyroidism/);
   assert.match(html, /SURGICAL/);
   assert.match(html, /Previous LSCS/);
+});
+test("pregnancy investigations use the linked result category and numeric reference limits", () => {
+  const html = render([current], true, true, patient, undefined, {
+    ...records,
+    labs: [{ id: 2, date: indiaToday(), testName: "Hb", value: 11.6, unit: "g/dL",
+      category: "Blood count", referenceMin: 12, referenceMax: 15 }],
+  });
+  assert.match(html, /Blood count · 1/);
+  assert.match(html, /aria-label="Result 11.6 g\/dL; reference range 12–15"/);
 });
 test("saved tabs default to current, don't leak older pregnancy values, and show explicit information gaps", () => {
   const html = render([past, current]);

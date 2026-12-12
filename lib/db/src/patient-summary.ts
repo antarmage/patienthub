@@ -14,10 +14,13 @@ export interface SummaryVisit {
 export interface SummaryLab {
   testName: string;
   date: string;
+  category?: string | null;
   value?: number | null;
   unit?: string | null;
   status?: string | null;
   results?: unknown;
+  referenceMin?: number | null;
+  referenceMax?: number | null;
 }
 
 export interface SummaryPoint {

@@ -165,3 +165,16 @@ test("investigations retain partial-data warning and disclose a clipped scale ma
   assert.match(html, /Date not recorded/);
   assert.doesNotMatch(html, /No results/);
 });
+
+test("investigations separate recorded normal results from results with unknown status", () => {
+  const html = renderToStaticMarkup(<PreVisitInvestigations ready emptyMessage="No results"
+    investigations={[
+      { id: "1", testName: "Recorded normal", date: "", value: "2", status: "Normal" },
+      { id: "2", testName: "Awaiting review", date: "", value: "See report", status: "Pending" },
+    ]} />);
+  assert.match(html, /Recorded as normal/);
+  assert.match(html, /Other results/);
+  assert.ok(html.indexOf("Recorded normal") < html.indexOf("Other results"));
+  assert.ok(html.indexOf("Awaiting review") > html.indexOf("Other results"));
+  assert.doesNotMatch(html, /no action/i);
+});

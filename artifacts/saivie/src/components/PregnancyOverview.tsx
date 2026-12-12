@@ -26,7 +26,7 @@ import {
 import { historyRecord, historyText } from "@/lib/receptionPatientHistory";
 import { appointmentLabel, visitTrail } from "@/lib/visitTrail";
 import { summaryTrends, type SummaryLab } from "@/lib/patientSummary";
-import { exactLabNumber } from "@/lib/labReading";
+import { exactLabNumber, recordedLabReferenceRange } from "@/lib/labReading";
 import {
   PregnancyPreVisit,
   type PregnancyPreVisitInvestigation,
@@ -478,15 +478,13 @@ export function PregnancyOverview({
         date: historyText(lab.date),
         value: [rawValue, unit].filter(Boolean).join(" ") || "See report",
         numericValue: exactLabNumber(rawValue),
+        category: historyText(lab.category) || undefined,
         status:
           historyText(lab.status) ||
           historyText(resultDetails.status) ||
           historyText(resultDetails.flag) ||
           undefined,
-        referenceRange:
-          historyText(resultDetails.referenceRange) ||
-          historyText(lab.referenceRange) ||
-          undefined,
+        referenceRange: recordedLabReferenceRange(lab),
       };
     });
   const checkInItems = [

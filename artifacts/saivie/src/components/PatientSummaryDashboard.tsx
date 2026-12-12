@@ -2,7 +2,7 @@ import React from "react";
 import { MeasurementTrend as Trend } from "@/components/MeasurementTrend";
 import { Button } from "@/components/ui/button";
 import { consultationSurveyForVisit, surveyQuestions } from "@/lib/consultationSurvey";
-import { exactLabNumber, recordedLabValue } from "@/lib/labReading";
+import { exactLabNumber, recordedLabReferenceRange, recordedLabValue } from "@/lib/labReading";
 import { summaryRecord, summaryTrends, trailMeasurements, type SummaryLab, type SummaryVisit } from "@/lib/patientSummary";
 import { receptionVisitDates } from "@/lib/receptionVisitDates";
 import { appointmentLabel, type TrailRecord } from "@/lib/visitTrail";
@@ -52,11 +52,10 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
     const details = summaryRecord(lab.results);
     const rawValue = typeof details.rawValue === "string" && details.rawValue.trim() ? details.rawValue : lab.value == null ? "" : String(lab.value);
     const status = [lab.status, details.status, details.flag].find((value): value is string => typeof value === "string" && !!value.trim());
-    const referenceRange = typeof details.referenceRange === "string" ? details.referenceRange.trim() : "";
     return {
       id: `${lab.date}:${lab.testName}:${index}`, date: lab.date, testName: lab.testName,
       value: recordedLabValue(lab) ?? "See report", numericValue: exactLabNumber(rawValue),
-      status, referenceRange,
+      status, referenceRange: recordedLabReferenceRange(lab), category: lab.category?.trim() || undefined,
     };
   });
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "Not recorded" : "Not recorded";
@@ -81,7 +80,7 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
         </ul>
       </PatientClinicalBrief>
       <div className="grid gap-5">
-        <PreVisitInvestigations investigations={investigations} ready={recordsReady} emptyMessage="No results recorded."
+        <PreVisitInvestigations key={patient.id ?? patient.name} investigations={investigations} ready={recordsReady} emptyMessage="No results recorded."
           unavailableMessage="Results are loading or unavailable." onViewHistory={onRecord} />
         <PreVisitSummaryCard title="Current medications">
           {activeMedications.map((med) => <p key={med.id} className="text-sm">{[med.name, med.dose, med.frequency].filter(Boolean).join(" · ")}</p>)}

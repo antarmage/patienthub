@@ -66,6 +66,18 @@ it("general summary uses recorded lab flags and reference ranges without treatin
   assert.match(html, /1 with recorded flag/);
 });
 
+it("general summary offers recorded categories and numeric reference limits", () => {
+  const html = renderToStaticMarkup(<PatientSummaryDashboard {...props}
+    labs={[
+      { date: "2026-01-02", testName: "Haemoglobin", value: 11.7, category: "Blood count", referenceMin: 12, referenceMax: 15 },
+      { date: "2026-01-01", testName: "TSH", value: 2, category: "Thyroid" },
+    ]} />);
+  assert.match(html, /Blood count · 1/);
+  assert.match(html, /Thyroid · 1/);
+  assert.match(html, /aria-label="Result 11.7; reference range 12–15"/);
+  assert.doesNotMatch(html, />Sugar ·/);
+});
+
 it("general summary uses non-pregnant art only for successfully loaded missing vitals and allergies", () => {
   const empty = renderToStaticMarkup(<PatientSummaryDashboard {...props} />);
   assert.match(empty, /data-records-scenario="vitals"/);
