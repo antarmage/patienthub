@@ -3655,6 +3655,11 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
     authenticate: getAccessActor,
     getDocuments: (id) => storage.getDocuments(id),
     getPatientDocument: (id) => storage.getPatientDocument(id),
+    getPatientDocuments: async (id) => (await pool.query<{ id: number; fileName: string; docType: string | null; uploadedAt: string }>(
+      `SELECT id, file_name AS "fileName", doc_type AS "docType", uploaded_at AS "uploadedAt"
+       FROM patient_documents WHERE patient_id = $1 AND lower(coalesce(doc_type, '')) = 'diagnostic'`, [id],
+    )).rows,
+    downloadDriveFile: downloadFileAsBuffer,
   });
 
   app.post("/api/patients/:id/extract-lab-results", async (req, res) => {

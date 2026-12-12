@@ -118,9 +118,41 @@ type Source = { patientId: number; mimeType: string | null; fileData: string | n
 
 export function registerReportOcrOriginalRoute(app: Express, dependencies: {
   authenticate(req: Request, res: Response): Promise<AccessActor | null>;
-  getDocuments(patientId: number): Promise<Array<{ id: number; metadata: unknown }>>;
+  getDocuments(patientId: number): Promise<Array<{ id: number; metadata: unknown; name?: string; date?: string; type?: string | null; category?: string | null }>>;
   getPatientDocument(id: number): Promise<Source | undefined>;
+  getPatientDocuments?(patientId: number): Promise<Array<{ id: number; fileName: string; docType: string | null; uploadedAt: string }>>;
+  downloadDriveFile?(id: string, maxBytes: number): Promise<Buffer>;
 }) {
+  app.get("/api/patients/:id/ocr-pilot/reports", async (req, res) => {
+    const actor = await dependencies.authenticate(req, res);
+    if (!actor) { if (!res.headersSent) res.status(401).json({ error: "Authentication required." }); return; }
+    if (!("role" in actor) || !["clinician", "owner"].includes(actor.role)) return res.status(403).json({ error: "Clinician access required." });
+    const patientId = Number(req.params.id);
+    if (!/^[1-9]\d*$/.test(String(req.params.id)) || !Number.isSafeInteger(patientId)) return res.status(400).json({ error: "Invalid ID." });
+    try {
+      if (!dependencies.getPatientDocuments) throw new Error("Report listing is unavailable.");
+      const documents = await dependencies.getDocuments(patientId);
+      const linked = new Set<number>();
+      const reports = documents.flatMap((doc) => {
+        const metadata = doc.metadata && typeof doc.metadata === "object" ? doc.metadata as Record<string, unknown> : {};
+        const sourceId = Number(metadata.patientDocumentId);
+        if (Number.isSafeInteger(sourceId) && sourceId > 0) linked.add(sourceId);
+        if (!/(?:lab|blood|investigation)/i.test(`${doc.type || ""} ${doc.category || ""}`) ||
+            !(Number.isSafeInteger(sourceId) && sourceId > 0) && typeof metadata.driveFileId !== "string") return [];
+        return [{ source: "document", id: doc.id, name: doc.name || "Lab report", date: doc.date || "" }];
+      });
+      for (const doc of await dependencies.getPatientDocuments(patientId)) {
+        if (doc.docType?.toLowerCase() === "diagnostic" && !linked.has(doc.id)) {
+          reports.push({ source: "patient-document", id: doc.id, name: doc.fileName, date: doc.uploadedAt.slice(0, 10) });
+        }
+      }
+      res.setHeader("Cache-Control", "private, no-store");
+      return res.json({ reports });
+    } catch (error) {
+      logger.error({ errorType: error instanceof Error ? error.name : "Unknown" }, "Could not list OCR pilot reports");
+      return res.status(500).json({ error: "Could not list reports. Please retry." });
+    }
+  });
   app.get("/api/patients/:id/ocr-original/:source/:docId/file", async (req, res) => {
     const actor = await dependencies.authenticate(req, res);
     if (!actor) { if (!res.headersSent) res.status(401).json({ error: "Authentication required." }); return; }
@@ -129,24 +161,29 @@ export function registerReportOcrOriginalRoute(app: Express, dependencies: {
     const docId = Number(req.params.docId);
     if (!/^[1-9]\d*$/.test(String(req.params.id)) || !/^[1-9]\d*$/.test(String(req.params.docId)) || !Number.isSafeInteger(patientId) || !Number.isSafeInteger(docId)) return res.status(400).json({ error: "Invalid ID." });
     let fileId = docId;
+    let driveFileId: string | undefined;
     if (req.params.source === "document") {
       const doc = (await dependencies.getDocuments(patientId)).find((item) => item.id === docId);
+      if (!doc) return res.status(404).json({ error: "Report file not found." });
       const metadata = doc?.metadata && typeof doc.metadata === "object" ? doc.metadata as Record<string, unknown> : {};
       fileId = Number(metadata.patientDocumentId);
-      if (!Number.isSafeInteger(fileId) || fileId <= 0) return res.status(404).json({ error: "Report file not found." });
+      if ((!Number.isSafeInteger(fileId) || fileId <= 0) && typeof metadata.driveFileId === "string" && metadata.driveFileId) driveFileId = metadata.driveFileId;
+      if ((!Number.isSafeInteger(fileId) || fileId <= 0) && !driveFileId) return res.status(404).json({ error: "Report file not found." });
     } else if (req.params.source !== "patient-document") {
       return res.status(400).json({ error: "Invalid report source." });
     }
-    const file = await dependencies.getPatientDocument(fileId);
-    if (!file || file.patientId !== patientId || (req.params.source === "patient-document" && file.docType?.toLowerCase() !== "diagnostic")) return res.status(404).json({ error: "Report not found." });
+    const file = driveFileId ? undefined : await dependencies.getPatientDocument(fileId);
+    if (!driveFileId && (!file || file.patientId !== patientId || (req.params.source === "patient-document" && file.docType?.toLowerCase() !== "diagnostic"))) return res.status(404).json({ error: "Report not found." });
     res.setHeader("Cache-Control", "private, no-store");
     const types = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
-    const type = file.mimeType && types.includes(file.mimeType) ? file.mimeType : "application/octet-stream";
+    const type = driveFileId ? "application/pdf" : file?.mimeType && types.includes(file.mimeType) ? file.mimeType : "application/octet-stream";
     try {
-      const bytes = file.s3Key ? await readS3ObjectAsBuffer(file.s3Key, MAX_BYTES)
-        : file.fileData ? Buffer.from(file.fileData.replace(/^data:[^;]+;base64,/, ""), "base64") : null;
+      const bytes = driveFileId ? await dependencies.downloadDriveFile?.(driveFileId, MAX_BYTES)
+        : file?.s3Key ? await readS3ObjectAsBuffer(file.s3Key, MAX_BYTES)
+        : file?.fileData ? Buffer.from(file.fileData.replace(/^data:[^;]+;base64,/, ""), "base64") : null;
       if (!bytes) return res.status(404).json({ error: "Report file not found." });
       if (bytes.length > MAX_BYTES) return res.status(413).json({ error: "Report exceeds 10 MB." });
+      if (driveFileId && bytes.subarray(0, 5).toString() !== "%PDF-") return res.status(415).json({ error: "Drive report is not a PDF." });
       res.setHeader("Content-Type", type);
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Content-Disposition", type === "application/octet-stream" ? "attachment" : "inline");

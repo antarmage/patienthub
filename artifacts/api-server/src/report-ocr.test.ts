@@ -96,6 +96,60 @@ test("original reports require clinician access and must belong to the selected 
   }
 });
 
+test("pilot lists only stored lab reports and serves Drive PDFs only to clinicians", async () => {
+  const app = express();
+  const actors: Record<string, AccessActor> = {
+    clinician: { userId: "doctor", role: "clinician" },
+    patient: { patientId: 1 },
+  };
+  registerReportOcrOriginalRoute(app, {
+    authenticate: async (req) => actors[String(req.headers["x-actor"])] || null,
+    getDocuments: async (id) => id === 1 ? [
+      { id: 3, name: "CBC", date: "2026-12-01", type: "Lab Report", metadata: { patientDocumentId: 4 } },
+      { id: 5, name: "Drive CBC", date: "2026-12-02", category: "blood", metadata: { driveFileId: "drive-id" } },
+      { id: 6, name: "Prescription", type: "Prescription", metadata: { patientDocumentId: 7 } },
+    ] : [],
+    getPatientDocuments: async () => [
+      { id: 4, fileName: "linked.pdf", docType: "Diagnostic", uploadedAt: "2026-12-01" },
+      { id: 8, fileName: "upload.pdf", docType: "Diagnostic", uploadedAt: "2026-12-03T00:00:00Z" },
+      { id: 9, fileName: "rx.pdf", docType: "Prescription", uploadedAt: "2026-12-03" },
+    ],
+    getPatientDocument: async () => undefined,
+    downloadDriveFile: async (id, maxBytes) => {
+      assert.equal(id, "drive-id");
+      assert.equal(maxBytes, 10 * 1024 * 1024);
+      return syntheticPdf();
+    },
+  });
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const request = (url: string, actor: string) => fetch(`http://127.0.0.1:${address.port}${url}`, { headers: { "X-Actor": actor } });
+  try {
+    const listUrl = "/api/patients/1/ocr-pilot/reports";
+    assert.equal((await request(listUrl, "patient")).status, 403);
+    const list = await request(listUrl, "clinician");
+    assert.match(list.headers.get("cache-control") || "", /no-store/);
+    const body: unknown = await list.json();
+    assert.ok(body && typeof body === "object" && "reports" in body);
+    assert.deepEqual(body.reports, [
+      { source: "document", id: 3, name: "CBC", date: "2026-12-01" },
+      { source: "document", id: 5, name: "Drive CBC", date: "2026-12-02" },
+      { source: "patient-document", id: 8, name: "upload.pdf", date: "2026-12-03" },
+    ]);
+    const fileUrl = "/api/patients/1/ocr-original/document/5/file";
+    assert.equal((await request(fileUrl, "patient")).status, 403);
+    assert.equal((await request("/api/patients/2/ocr-original/document/5/file", "clinician")).status, 404);
+    const file = await request(fileUrl, "clinician");
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get("content-type"), "application/pdf");
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), syntheticPdf());
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test("reads a synthetic PDF and its rendered image locally", { skip: process.env.RUN_LOCAL_OCR_TESTS !== "true" }, async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "saivie-ocr-test-"));
   try {
