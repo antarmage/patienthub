@@ -5433,36 +5433,38 @@ export default function ClinicianPortal() {
                       <div className="min-h-[280px] px-4 py-[10px] sm:px-6">
                         {activeConsultationScreenIndex === 0 && (
                           <div className="space-y-[10px]" data-testid="consultation-reason-screen">
-                            <section className={`rounded-[24px] px-5 py-3.5 text-white ${isPcosConsultation ? 'bg-[#7A4A6B]' : 'bg-[#252822]'}`} data-testid="consultation-reason-entry">
+                            <section className={`rounded-[24px] px-5 text-white ${isPcosConsultation ? 'bg-[#7A4A6B] py-2.5' : 'bg-[#252822] py-3.5'}`} data-testid="consultation-reason-entry">
                               <div className="flex items-center justify-between gap-3">
                                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#F0D9E5]">
                                   Chief complaint · {activeAppointment?.chiefComplaint || activeAppointment?.reason || selectedPatient.appointmentChiefComplaint ? 'from booking, reception' : 'from patient file'}
                                 </p>
                                 <Button type="button" variant="outline" aria-pressed={reasonConfirmed}
-                                  className={`shrink-0 rounded-xl border-0 font-semibold ${isPcosConsultation ? 'h-12 px-5 text-[17px]' : 'h-10 px-4 text-sm'} ${reasonConfirmed ? 'bg-[#E8F7EF] text-[#0E6B47] hover:bg-[#E8F7EF] hover:text-[#0E6B47]' : 'bg-[#FEFAF6] text-[#6A3B5C] hover:bg-[#F4E8EE] hover:text-[#6A3B5C]'}`}
+                                  className={`shrink-0 rounded-xl border-0 font-semibold ${isPcosConsultation ? 'h-11 px-5 text-base' : 'h-10 px-4 text-sm'} ${reasonConfirmed ? 'bg-[#E8F7EF] text-[#0E6B47] hover:bg-[#E8F7EF] hover:text-[#0E6B47]' : 'bg-[#FEFAF6] text-[#6A3B5C] hover:bg-[#F4E8EE] hover:text-[#6A3B5C]'}`}
                                   onClick={() => setReasonConfirmed(true)}>
                                   <Check className="mr-1.5 h-4 w-4" />Looks right
                                 </Button>
                               </div>
+                              <div className={isPcosConsultation ? 'mt-1 flex flex-wrap items-center gap-x-4 gap-y-1' : ''}>
                               <label htmlFor="consultation-first-impression" className="sr-only">Chief complaint</label>
-                              <div className="mt-2 flex items-center gap-[10px]">
+                              <div className={`flex items-center gap-[10px] ${isPcosConsultation ? 'min-w-[min(100%,20rem)] flex-1' : 'mt-2'}`}>
                                 <Textarea
                                   id="consultation-first-impression"
+                                  rows={isPcosConsultation ? 1 : undefined}
                                   value={soapSubjectiveDraft}
                                   onChange={(event) => { setSoapSubjectiveDraft(event.target.value); setReasonConfirmed(false); }}
                                   placeholder="Enter the reason for today’s visit"
-                                  className={`min-h-12 min-w-0 flex-1 resize-none text-white placeholder:text-white/55 focus-visible:ring-[#F0D9E5] ${isPcosConsultation ? 'rounded-none border-0 bg-transparent px-0 py-1 text-[22px] font-medium shadow-none md:text-[22px]' : 'rounded-xl border border-white/35 bg-white/[0.12] px-4 py-2.5 text-base font-medium md:text-lg'}`}
+                                  className={`min-h-12 min-w-0 flex-1 text-white placeholder:text-white/55 focus-visible:ring-[#F0D9E5] ${isPcosConsultation ? 'max-h-40 resize-y rounded-none border-0 bg-transparent px-0 py-1 text-[20px] font-medium shadow-none [field-sizing:content] md:text-[20px]' : 'resize-none rounded-xl border border-white/35 bg-white/[0.12] px-4 py-2.5 text-base font-medium md:text-lg'}`}
                                   data-testid="input-consultation-first-impression"
                                 />
                                 <Button type="button" variant="outline" size="icon" aria-label="Dictate complaint" title={isRecording ? 'Stop dictation' : 'Dictate complaint'}
                                   onClick={toggleVoiceCapture} disabled={isTranscribing}
-                                  className={`h-12 w-12 shrink-0 rounded-xl border-white/50 bg-transparent p-0 text-white hover:bg-white/10 hover:text-white ${isRecording ? 'border-[#EBC4BC] bg-[#F8E6E1]/15 text-[#F0D9E5]' : ''}`}
+                                  className={`${isPcosConsultation ? 'h-11 w-11' : 'h-12 w-12'} shrink-0 rounded-xl border-white/50 bg-transparent p-0 text-white hover:bg-white/10 hover:text-white ${isRecording ? 'border-[#EBC4BC] bg-[#F8E6E1]/15 text-[#F0D9E5]' : ''}`}
                                   data-testid="button-consultation-dictate">
                                   <Mic className="h-5 w-5" />
                                 </Button>
                               </div>
-                              {soapTranscript && <p className="mt-2 text-xs text-white/70">Dictation draft</p>}
-                              <div className="mt-2 flex flex-wrap items-center gap-2">
+                              {soapTranscript && <p className={`${isPcosConsultation ? 'basis-full' : 'mt-2'} text-xs text-white/70`}>Dictation draft</p>}
+                              <div className={`flex flex-wrap items-center gap-2 ${isPcosConsultation ? 'max-w-full shrink-0' : 'mt-2'}`}>
                                 <span className={`mr-1 text-white/75 ${isPcosConsultation ? 'text-[15px]' : 'text-[13px]'}`}>How long?</span>
                                 {reasonDurationOptions.map((duration) => (
                                   <button key={duration} type="button" aria-pressed={reasonDuration === duration}
@@ -5471,7 +5473,7 @@ export default function ClinicianPortal() {
                                       setReasonDuration(next);
                                       updateReasonNoteSection('Duration', next);
                                     }}
-                                    className={`rounded-[14px] border transition-colors ${isPcosConsultation ? 'min-h-12 px-[18px] text-[17px]' : 'min-h-11 px-3 text-sm font-semibold'} ${reasonDuration === duration ? 'border-[#FEFAF6] bg-[#FEFAF6] font-semibold text-[#6A3B5C]' : 'border-white/35 bg-transparent text-white hover:bg-white/10'}`}>
+                                    className={`rounded-[14px] border transition-colors ${isPcosConsultation ? 'min-h-11 px-3 text-base' : 'min-h-11 px-3 text-sm font-semibold'} ${reasonDuration === duration ? 'border-[#FEFAF6] bg-[#FEFAF6] font-semibold text-[#6A3B5C]' : 'border-white/35 bg-transparent text-white hover:bg-white/10'}`}>
                                     {duration}{reasonDuration === duration && <Check className="ml-1 inline h-3 w-3" />}
                                   </button>
                                 ))}
@@ -5496,6 +5498,7 @@ export default function ClinicianPortal() {
                                     })}
                                   </div>
                                 )}
+                              </div>
                               </div>
                             </section>
 

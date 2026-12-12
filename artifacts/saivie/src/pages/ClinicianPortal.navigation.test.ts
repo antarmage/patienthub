@@ -238,7 +238,7 @@ test("iPad consultation palette is scoped to the consultation workspace", () => 
 });
 
 test("Reason screen presents the complaint, duration, red flags, symptoms and recorded history", () => {
-  assert.match(source, /isPcosConsultation \? 'bg-\[#7A4A6B\]' : 'bg-\[#252822\]'.*data-testid="consultation-reason-entry"/);
+  assert.match(source, /isPcosConsultation \? 'bg-\[#7A4A6B\] py-2\.5' : 'bg-\[#252822\] py-3\.5'.*data-testid="consultation-reason-entry"/);
   assert.match(source, /className="text-xs font-semibold uppercase tracking-\[0\.16em\] text-\[#F0D9E5\]">\s*Chief complaint ·/);
   for (const selector of [
     'data-testid="consultation-reason-screen"',
