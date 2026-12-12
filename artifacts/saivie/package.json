@@ -77,6 +77,8 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "amazon-chime-sdk-js": "^3.33.0"
+    "@paddlejs-models/ocr": "1.2.4",
+    "amazon-chime-sdk-js": "^3.33.0",
+    "pdfjs-dist": "4.10.38"
   }
 }

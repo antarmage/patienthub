@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { exactLabNumber } from "@/lib/labReading";
+import { PaddleReportPilot } from "./PaddleReportPilot";
 
 interface ReadResult {
   testName: string;
@@ -40,7 +41,12 @@ function validDate(date: string): boolean {
   return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === date;
 }
 
-export function ReportReadingButton({ patientId }: { patientId: number }) {
+export function ReportReadingButton({ patientId, patientName }: { patientId: number; patientName: string }) {
+  if (import.meta.env.VITE_PADDLE_REPORT_OCR_PILOT === "true") return <PaddleReportPilot patientId={patientId} patientName={patientName} />;
+  return <ExistingReportReadingButton patientId={patientId} />;
+}
+
+function ExistingReportReadingButton({ patientId }: { patientId: number }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(0);

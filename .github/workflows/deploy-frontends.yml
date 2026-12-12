@@ -60,4 +60,5 @@ jobs:
           CF_DIST_DESK: ${{ vars.CF_DIST_DESK }}
           CF_DIST_RECOVER: ${{ vars.CF_DIST_RECOVER }}
           CF_DIST_GENE: ${{ vars.CF_DIST_GENE }}
+          VITE_PADDLE_REPORT_OCR_PILOT: ${{ vars.VITE_PADDLE_REPORT_OCR_PILOT || 'true' }}
         run: bash scripts/deploy-frontends.sh

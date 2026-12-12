@@ -2737,7 +2737,7 @@ export default function ClinicianPortal() {
            )}
          </div>
          <div className="flex items-center gap-1.5">
-           {selectedPatient && <ReportReadingButton key={selectedPatient.id} patientId={selectedPatient.id} />}
+           {selectedPatient && <ReportReadingButton key={selectedPatient.id} patientId={selectedPatient.id} patientName={selectedPatient.name} />}
            <Button variant="outline" size="sm" className="h-7 text-xs gap-1 border-saivie-border text-saivie-teal hover:bg-saivie-surface-muted" onClick={() => setShowAddInvestigation(!showAddInvestigation)} data-testid="button-add-investigation">
              <Plus className="w-3 h-3" /> Add
            </Button>
