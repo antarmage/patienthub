@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { authenticatedFetch, readApiResponse } from "@/lib/authenticatedFetch";
 import { exactLabNumber } from "@/lib/labReading";
 import { readPaddleReport } from "@/lib/paddleReportOcr";
+import type { ReportPage } from "@/lib/paddlePdfText";
 import { reviewedPaddleResult, type PilotReport } from "@/lib/paddleReportReview";
 
 type Result = { testName: string; date: string; value?: number | null; unit?: string | null; results?: { rawValue?: string } | null };
@@ -16,7 +17,7 @@ export function PaddleReportPilot({ patientId, patientName }: { patientId: numbe
   const [reports, setReports] = useState<PilotReport[]>([]);
   const [selected, setSelected] = useState("");
   const [fileUrl, setFileUrl] = useState("");
-  const [pages, setPages] = useState<string[]>([]);
+  const [pages, setPages] = useState<ReportPage[]>([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [testName, setTestName] = useState("");
@@ -93,7 +94,7 @@ export function PaddleReportPilot({ patientId, patientName }: { patientId: numbe
       replaceFileUrl(URL.createObjectURL(blob));
       const text = await readPaddleReport(blob);
       setPages(text);
-      if (!text.some((page) => page.trim())) setError("No readable text was found. Check the original report.");
+      if (!text.some((page) => page.nativeText.trim() || page.ocrText?.trim())) setError("No readable text was found. Check the original report.");
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Could not read the report. Check the original and retry.");
     } finally {
@@ -155,7 +156,7 @@ export function PaddleReportPilot({ patientId, patientName }: { patientId: numbe
       <DialogContent className="max-h-[90vh] max-w-6xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Review report reading</DialogTitle>
-          <DialogDescription>Experimental OCR can miss decimals or mix up text. Verify the patient, date, test, value and unit against the original before saving each result.</DialogDescription>
+          <DialogDescription>Extracted text and OCR can miss decimals or mix up text. Verify the patient, date, test, value and unit against the original before saving each result.</DialogDescription>
         </DialogHeader>
         <p className="text-sm font-medium">Patient: {patientName} (ID {patientId})</p>
         <div className="flex flex-wrap items-end gap-2">
@@ -178,10 +179,14 @@ export function PaddleReportPilot({ patientId, patientName }: { patientId: numbe
             <a href={fileUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm text-saivie-teal underline">Open original in a new tab</a>
           </div>
           <div>
-            <h3 className="mb-2 text-sm font-semibold">Unverified OCR text</h3>
-            <p className="mb-2 text-xs">Text may be out of order. Do not rely on the OCR to associate a value with a test.</p>
+            <h3 className="mb-2 text-sm font-semibold">Unverified report text</h3>
+            <p className="mb-2 text-xs">Text may be missing, incorrect or out of order. Do not rely on it to associate a value with a test.</p>
             <div className="max-h-96 overflow-auto rounded-md border border-saivie-border p-3 text-sm">
-              {pages.map((page, index) => <section key={index}><h4 className="font-semibold">Page {index + 1}</h4><pre className="whitespace-pre-wrap break-words font-sans">{page || "No text recognized."}</pre></section>)}
+              {pages.map((page, index) => <section key={index}>
+                <h4 className="font-semibold">Page {index + 1}</h4>
+                {page.nativeText && <><p className="text-xs font-medium">PDF text layer</p><pre className="whitespace-pre-wrap break-words font-sans">{page.nativeText}</pre></>}
+                {page.ocrText !== null && <><p className="text-xs font-medium">OCR text</p><pre className="whitespace-pre-wrap break-words font-sans">{page.ocrText || "No text recognized."}</pre></>}
+              </section>)}
             </div>
         {pages.length > 0 && <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void saveResult(); }}>
           <h3 className="text-sm font-semibold">Enter one result from the original</h3>
