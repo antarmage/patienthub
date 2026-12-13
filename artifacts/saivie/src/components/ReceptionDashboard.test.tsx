@@ -4,6 +4,7 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReceptionDashboard, getArrivalState } from "./ReceptionDashboard";
+import { ReceptionReportUpload } from "./ReceptionReportUpload";
 
 for (const logisticsOnly of [true, false]) test(`reception dashboard keeps survey actions and appointment-context printing in ${logisticsOnly ? "logistics" : "clinical"} layout`, () => {
   const client = new QueryClient({ defaultOptions: { queries: {
@@ -56,4 +57,16 @@ test("reception stages recognize status-only attendance and consultation records
   }
   assert.equal(getArrivalState({ status: "arrived" }), "waiting");
   assert.equal(getArrivalState({ status: "completed", seenAt: "recorded" }), "completed");
+});
+
+test("patient report upload is available without an appointment", () => {
+  const client = new QueryClient();
+  try {
+    const html = renderToStaticMarkup(<QueryClientProvider client={client}>
+      <ReceptionReportUpload patient={{ id: 7 }} patientName="Synthetic patient" />
+    </QueryClientProvider>);
+    assert.match(html, /data-testid="btn-upload-patient-report-7"/);
+    assert.match(html, />Upload report</);
+    assert.doesNotMatch(html, /disabled=""/);
+  } finally { client.clear(); }
 });

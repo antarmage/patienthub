@@ -21,6 +21,7 @@ import { PregnancyVaccinesPanel } from "@/components/PregnancyVaccines";
 import { patientAge, indiaToday } from "@/lib/pregnancyOverview";
 import { ReportedMedicationHistory } from "./ReportedMedicationHistory";
 import { visitMedicines } from "./PatientVisitTimeline";
+import { ReceptionReportUpload } from "./ReceptionReportUpload";
 
 type ClinicalRecord = Record<string, unknown>;
 function object(value: unknown): ClinicalRecord {
@@ -253,6 +254,10 @@ export function ReceptionPatientDetails({ patient, onClose, onEdit }: { patient:
           {data.medicines.map((medicine) => <article key={text(medicine.id)} className={cardClass}><h3 className={`${headingClass} mb-3`}>{text(medicine.name) || "Medicine"}</h3><RecordedDetails value={{ dose: medicine.dose, frequency: medicine.frequency, duration: medicine.duration, instructions: medicine.instructions, status: medicine.status }} /></article>)}
         </TabsContent>
         <TabsContent value="reports" className="space-y-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className={headingClass}>Reports</h2>
+            <ReceptionReportUpload patient={{ id: patient.id }} patientName={text(data.detail.name)} />
+          </div>
           {!data.documents.length && <>
             <RecordScenarioIllustration scenario="documents" pregnancy={clinicalCareMode(data.detail) === "pregnancy"} decorative />
             <p>No reports uploaded.</p>

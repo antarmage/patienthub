@@ -38,6 +38,7 @@ export function readReceptionReport(body: unknown) {
 export type ReceptionReport = ReturnType<typeof readReceptionReport>;
 export interface ReceptionReportStore {
   save(appointmentId: number, actorId: string, input: ReceptionReport): Promise<void>;
+  saveForPatient(patientId: number, actorId: string, input: ReceptionReport): Promise<void>;
 }
 
 type ReceptionReportObjectStore = {
@@ -56,91 +57,109 @@ export function createReceptionReportStore(
   pool: Pool,
   objectStore: ReceptionReportObjectStore = s3ReportObjectStore,
 ): ReceptionReportStore {
-  return {
-    async save(appointmentId, actorId, input) {
-      if (!objectStore.isConfigured()) {
-        throw Object.assign(new Error("Report uploads require an AWS S3 bucket."), { status: 503 });
-      }
-      const currentAppointment = await pool.query<{ patient_id: number | null }>(
-        "SELECT patient_id FROM appointments WHERE id = $1", [appointmentId],
-      );
-      const initialPatientId = currentAppointment.rows[0]?.patient_id;
-      if (!initialPatientId) throw Object.assign(new Error("Appointment or assigned patient not found."), { status: 404 });
+  async function saveReport(target: { appointmentId: number } | { patientId: number }, actorId: string, input: ReceptionReport) {
+    if (!objectStore.isConfigured()) {
+      throw Object.assign(new Error("Report uploads require an AWS S3 bucket."), { status: 503 });
+    }
+    const appointmentId = "appointmentId" in target ? target.appointmentId : null;
+    const initial = "appointmentId" in target
+      ? await pool.query<{ patient_id: number | null }>("SELECT patient_id FROM appointments WHERE id = $1", [target.appointmentId])
+      : await pool.query<{ patient_id: number | null }>("SELECT id AS patient_id FROM patients WHERE id = $1", [target.patientId]);
+    const initialPatientId = initial.rows[0]?.patient_id;
+    if (!initialPatientId) throw Object.assign(new Error(appointmentId !== null ? "Appointment or assigned patient not found." : "Patient not found."), { status: 404 });
 
-      const extension = {
-        "application/pdf": "pdf",
-        "image/jpeg": "jpg",
-        "image/png": "png",
-        "image/webp": "webp",
-      }[input.mimeType];
-      const s3Key = `documents/${initialPatientId}/reports/${randomUUID()}.${extension}`;
-      const bytes = Buffer.from(input.base64, "base64");
-      let uploaded = false;
-      let keepObject = false;
+    const extension = {
+      "application/pdf": "pdf",
+      "image/jpeg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+    }[input.mimeType];
+    const s3Key = `documents/${initialPatientId}/reports/${randomUUID()}.${extension}`;
+    const bytes = Buffer.from(input.base64, "base64");
+    let uploaded = false;
+    let keepObject = false;
+    try {
+      await objectStore.upload(s3Key, bytes, input.mimeType);
+      uploaded = true;
+      const client = await pool.connect();
+      let commitPending = false;
+      let discardClient = false;
       try {
-        await objectStore.upload(s3Key, bytes, input.mimeType);
-        uploaded = true;
-        const client = await pool.connect();
-        try {
-          await client.query("BEGIN");
-          await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.uploadId]);
-          const appointment = await client.query<{ patient_id: number | null }>(
-            "SELECT patient_id FROM appointments WHERE id = $1 FOR SHARE", [appointmentId],
-          );
-          const patientId = appointment.rows[0]?.patient_id;
-          if (!patientId) throw Object.assign(new Error("Appointment or assigned patient not found."), { status: 404 });
-          if (patientId !== initialPatientId) throw Object.assign(new Error("Appointment patient changed during upload. Please retry."), { status: 409 });
-          const previous = await client.query<{ metadata: { payloadHash: string } }>(
-            "SELECT metadata FROM documents WHERE metadata->>'receptionUploadId' = $1", [input.uploadId],
-          );
-          const payloadHash = createHash("sha256").update(JSON.stringify([appointmentId, patientId, input.fileName, input.mimeType, input.kind, input.fileHash])).digest("hex");
-          if (previous.rows[0]) {
-            if (previous.rows[0].metadata.payloadHash !== payloadHash) throw Object.assign(new Error("Upload ID already used for a different report."), { status: 409 });
-            await client.query("COMMIT");
-            return;
-          }
-          const file = await client.query<{ id: number }>(
-            `INSERT INTO patient_documents (patient_id, file_name, file_data, s3_key, mime_type, doc_type, label, uploaded_at)
-             VALUES ($1, $2, NULL, $3, $4, $5, $6, $7) RETURNING id`,
-            [patientId, input.fileName, s3Key, input.mimeType, "Diagnostic", "Unreviewed report", new Date().toISOString()],
-          );
-          const metadata = { patientDocumentId: file.rows[0].id, s3Key, appointmentId, receptionUploadId: input.uploadId, payloadHash, receivedBy: actorId, reviewed: false, dateKind: "upload" };
-          await client.query(
-            "INSERT INTO documents (patient_id, name, type, category, date, description, metadata) VALUES ($1, $2, $3, $4, $5, $6, $7)",
-            [patientId, input.fileName, input.kind === "lab" ? "Lab Report" : "Investigation Report", input.kind === "lab" ? "blood" : "investigation", clinicDate(), "Original report uploaded by reception; not clinically reviewed.", JSON.stringify(metadata)],
-          );
+        await client.query("BEGIN");
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [input.uploadId]);
+        const current = appointmentId !== null
+          ? await client.query<{ patient_id: number | null }>("SELECT patient_id FROM appointments WHERE id = $1 FOR SHARE", [appointmentId])
+          : await client.query<{ patient_id: number | null }>("SELECT id AS patient_id FROM patients WHERE id = $1 FOR SHARE", [initialPatientId]);
+        const patientId = current.rows[0]?.patient_id;
+        if (!patientId) throw Object.assign(new Error(appointmentId !== null ? "Appointment or assigned patient not found." : "Patient not found."), { status: 404 });
+        if (patientId !== initialPatientId) throw Object.assign(new Error("Appointment patient changed during upload. Please retry."), { status: 409 });
+        const previous = await client.query<{ metadata: { payloadHash: string } }>(
+          "SELECT metadata FROM documents WHERE metadata->>'receptionUploadId' = $1", [input.uploadId],
+        );
+        const payloadHash = createHash("sha256").update(JSON.stringify([appointmentId, patientId, input.fileName, input.mimeType, input.kind, input.fileHash])).digest("hex");
+        if (previous.rows[0]) {
+          if (previous.rows[0].metadata.payloadHash !== payloadHash) throw Object.assign(new Error("Upload ID already used for a different report."), { status: 409 });
           await client.query("COMMIT");
-          keepObject = true;
-        } catch (error) {
-          await client.query("ROLLBACK");
-          throw error;
-        } finally {
-          client.release();
+          return;
         }
+        const file = await client.query<{ id: number }>(
+          `INSERT INTO patient_documents (patient_id, file_name, file_data, s3_key, mime_type, doc_type, label, uploaded_at)
+           VALUES ($1, $2, NULL, $3, $4, $5, $6, $7) RETURNING id`,
+          [patientId, input.fileName, s3Key, input.mimeType, "Diagnostic", "Unreviewed report", new Date().toISOString()],
+        );
+        const metadata = { patientDocumentId: file.rows[0].id, s3Key, ...(appointmentId !== null ? { appointmentId } : {}), receptionUploadId: input.uploadId, payloadHash, receivedBy: actorId, reviewed: false, dateKind: "upload" };
+        await client.query(
+          "INSERT INTO documents (patient_id, name, type, category, date, description, metadata) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+          [patientId, input.fileName, input.kind === "lab" ? "Lab Report" : "Investigation Report", input.kind === "lab" ? "blood" : "investigation", clinicDate(), "Original report uploaded by reception; not clinically reviewed.", JSON.stringify(metadata)],
+        );
+        keepObject = true;
+        commitPending = true;
+        await client.query("COMMIT");
+        commitPending = false;
+      } catch (error) {
+        if (commitPending) {
+          discardClient = true;
+          logger.error({ err: error, s3Key }, "Reception report commit outcome unknown; retaining uploaded object");
+        }
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          discardClient = true;
+          logger.error({ err: rollbackError }, "Failed to roll back reception report transaction");
+        }
+        throw error;
       } finally {
-        if (uploaded && !keepObject) {
-          try {
-            await objectStore.delete(s3Key);
-          } catch (error) {
-            logger.error({ err: error, s3Key }, "Failed to clean up uncommitted reception report");
-          }
+        client.release(discardClient);
+      }
+    } finally {
+      if (uploaded && !keepObject) {
+        try {
+          await objectStore.delete(s3Key);
+        } catch (error) {
+          logger.error({ err: error, s3Key }, "Failed to clean up uncommitted reception report");
         }
       }
-    },
+    }
+  }
+  return {
+    save: (appointmentId, actorId, input) => saveReport({ appointmentId }, actorId, input),
+    saveForPatient: (patientId, actorId, input) => saveReport({ patientId }, actorId, input),
   };
 }
 
 export function registerReceptionReportRoutes(app: Express, authenticate: (req: Request, res: Response) => Promise<AccessActor | null>, store: ReceptionReportStore) {
-  app.post("/api/reception/appointments/:id/reports", async (req, res) => {
+  async function upload(req: Request, res: Response, target: "appointment" | "patient") {
     const actor = await authenticate(req, res);
     if (!actor) { if (!res.headersSent) res.status(401).json({ error: "Authentication required." }); return; }
     if (!("role" in actor) || !["staff", "receptionist", "clinician", "owner"].includes(actor.role)) {
       return res.status(403).json({ error: "Reception or clinician access required." });
     }
     const id = Number(req.params.id);
-    if (!/^[1-9]\d*$/.test(String(req.params.id)) || !Number.isSafeInteger(id)) return res.status(400).json({ error: "Invalid appointment ID." });
+    if (!/^[1-9]\d*$/.test(String(req.params.id)) || !Number.isSafeInteger(id)) return res.status(400).json({ error: target === "appointment" ? "Invalid appointment ID." : "Invalid patient ID." });
     try {
-      await store.save(id, actor.userId, readReceptionReport(req.body));
+      const report = readReceptionReport(req.body);
+      if (target === "appointment") await store.save(id, actor.userId, report);
+      else await store.saveForPatient(id, actor.userId, report);
       res.setHeader("Cache-Control", "private, no-store");
       res.status(201).json({ saved: true });
     } catch (error) {
@@ -148,5 +167,7 @@ export function registerReceptionReportRoutes(app: Express, authenticate: (req: 
       if (status === 500) console.error("Reception report upload failed.");
       res.status(status).json({ error: status === 500 ? "Could not save report. Please retry." : error instanceof Error ? error.message : "Could not save report." });
     }
-  });
+  }
+  app.post("/api/reception/appointments/:id/reports", (req, res) => upload(req, res, "appointment"));
+  app.post("/api/reception/patients/:id/reports", (req, res) => upload(req, res, "patient"));
 }

@@ -36,6 +36,7 @@ test("only authorized staff may upload to the appointment's assigned patient", a
   const writes: Array<[number, string]> = [];
   registerReceptionReportRoutes(app, async (req) => actors[String(req.headers["x-actor"])] || null, {
     async save(id, actor) { writes.push([id, actor]); },
+    async saveForPatient() { throw new Error("Unexpected patient upload"); },
   });
   const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -51,6 +52,40 @@ test("only authorized staff may upload to the appointment's assigned patient", a
     assert.equal((await request("reception")).status, 201);
     assert.equal((await request("clinician")).status, 201);
     assert.deepEqual(writes, [[42, "r1"], [42, "d1"]]);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test("patient report upload requires authorized staff and uses the patient ID from the path", async () => {
+  const app = express();
+  app.use(express.json());
+  const actors: Record<string, AccessActor> = {
+    reception: { userId: "r1", role: "receptionist" },
+    clinician: { userId: "d1", role: "clinician" },
+    patient: { patientId: 7 },
+    unknown: { userId: "x", role: "unknown" },
+  };
+  const writes: Array<[number, string]> = [];
+  registerReceptionReportRoutes(app, async (req) => actors[String(req.headers["x-actor"])] || null, {
+    async save() { throw new Error("Unexpected appointment upload"); },
+    async saveForPatient(id, actor) { writes.push([id, actor]); },
+  });
+  const server = createServer(app);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const request = (id: string, actor?: string, body: unknown = report) => fetch(`http://127.0.0.1:${address.port}/api/reception/patients/${id}/reports`, {
+    method: "POST", headers: { "Content-Type": "application/json", ...(actor ? { "X-Actor": actor } : {}) }, body: JSON.stringify(body),
+  });
+  try {
+    assert.equal((await request("7")).status, 401);
+    for (const actor of ["patient", "unknown"]) assert.equal((await request("7", actor)).status, 403);
+    assert.equal((await request("0", "reception")).status, 400);
+    assert.equal((await request("7", "reception", { ...report, patientId: 10 })).status, 400);
+    assert.equal((await request("7", "reception")).status, 201);
+    assert.equal((await request("8", "clinician")).status, 201);
+    assert.deepEqual(writes, [[7, "r1"], [8, "d1"]]);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
@@ -107,4 +142,137 @@ test("refuses report uploads when no S3 bucket is configured", async () => {
     (error: unknown) => error instanceof Error && "status" in error && error.status === 503,
   );
   assert.equal(uploaded, false);
+});
+
+test("patient upload stores an unreviewed report without inventing an appointment", async () => {
+  const statements: Array<{ sql: string; values: unknown[] }> = [];
+  const client = {
+    async query(sql: string, values: unknown[] = []) {
+      statements.push({ sql, values });
+      if (sql.includes("SELECT id AS patient_id")) return { rows: [{ patient_id: 7 }] };
+      if (sql.includes("SELECT metadata FROM documents")) return { rows: [] };
+      if (sql.includes("INSERT INTO patient_documents")) return { rows: [{ id: 19 }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const pool = {
+    async query(sql: string, values: unknown[]) {
+      assert.match(sql, /SELECT id AS patient_id FROM patients/);
+      assert.deepEqual(values, [7]);
+      return { rows: [{ patient_id: 7 }] };
+    },
+    async connect() { return client; },
+  } as unknown as Pool;
+  const store = createReceptionReportStore(pool, {
+    isConfigured: () => true,
+    async upload() {},
+    async delete() { throw new Error("Unexpected S3 cleanup"); },
+  });
+
+  await store.saveForPatient(7, "reception-1", readReceptionReport(report));
+  assert.ok(statements.some(({ sql, values }) => sql.includes("FROM patients") && sql.includes("FOR SHARE") && values[0] === 7));
+  const insert = statements.find(({ sql }) => sql.startsWith("INSERT INTO documents"));
+  assert.ok(insert);
+  assert.equal(insert.values[0], 7);
+  const metadata = JSON.parse(String(insert.values[6]));
+  assert.equal(metadata.patientDocumentId, 19);
+  assert.equal(metadata.receivedBy, "reception-1");
+  assert.equal(metadata.reviewed, false);
+  assert.equal(metadata.dateKind, "upload");
+  assert.equal("appointmentId" in metadata, false);
+  assert.ok(!statements.some(({ sql }) => sql.includes("INSERT INTO lab_results")));
+});
+
+test("patient upload rejects a missing patient before uploading a file", async () => {
+  let uploaded = false;
+  const pool = { async query() { return { rows: [] }; } } as unknown as Pool;
+  const store = createReceptionReportStore(pool, {
+    isConfigured: () => true,
+    async upload() { uploaded = true; },
+    async delete() {},
+  });
+  await assert.rejects(store.saveForPatient(7, "reception-1", readReceptionReport(report)), /Patient not found/);
+  assert.equal(uploaded, false);
+});
+
+test("patient upload removes the file if the patient disappears before saving", async () => {
+  const statements: string[] = [];
+  const deletedKeys: string[] = [];
+  const pool = {
+    async query() { return { rows: [{ patient_id: 7 }] }; },
+    async connect() {
+      return {
+        async query(sql: string) {
+          statements.push(sql);
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+  } as unknown as Pool;
+  const store = createReceptionReportStore(pool, {
+    isConfigured: () => true,
+    async upload() {},
+    async delete(key) { deletedKeys.push(key); },
+  });
+  await assert.rejects(store.saveForPatient(7, "reception-1", readReceptionReport(report)), /Patient not found/);
+  assert.ok(statements.includes("ROLLBACK"));
+  assert.equal(deletedKeys.length, 1);
+  assert.ok(!statements.some((sql) => sql.includes("INSERT INTO documents")));
+});
+
+test("patient upload rejects reuse of an upload ID for a different report", async () => {
+  const statements: string[] = [];
+  const deletedKeys: string[] = [];
+  const pool = {
+    async query() { return { rows: [{ patient_id: 7 }] }; },
+    async connect() {
+      return {
+        async query(sql: string) {
+          statements.push(sql);
+          if (sql.includes("SELECT id AS patient_id")) return { rows: [{ patient_id: 7 }] };
+          if (sql.includes("SELECT metadata FROM documents")) return { rows: [{ metadata: { payloadHash: "different" } }] };
+          return { rows: [] };
+        },
+        release() {},
+      };
+    },
+  } as unknown as Pool;
+  const store = createReceptionReportStore(pool, {
+    isConfigured: () => true,
+    async upload() {},
+    async delete(key) { deletedKeys.push(key); },
+  });
+  await assert.rejects(store.saveForPatient(7, "reception-1", readReceptionReport(report)), /Upload ID already used/);
+  assert.ok(statements.includes("ROLLBACK"));
+  assert.equal(deletedKeys.length, 1);
+  assert.ok(!statements.some((sql) => sql.includes("INSERT INTO documents")));
+});
+
+test("retains the uploaded file when the database commit outcome is unknown", async () => {
+  const deletedKeys: string[] = [];
+  let discarded = false;
+  const pool = {
+    async query() { return { rows: [{ patient_id: 7 }] }; },
+    async connect() {
+      return {
+        async query(sql: string) {
+          if (sql.includes("SELECT id AS patient_id")) return { rows: [{ patient_id: 7 }] };
+          if (sql.includes("INSERT INTO patient_documents")) return { rows: [{ id: 19 }] };
+          if (sql === "COMMIT") throw new Error("Connection lost during commit");
+          return { rows: [] };
+        },
+        release(destroy: boolean) { discarded = destroy; },
+      };
+    },
+  } as unknown as Pool;
+  const store = createReceptionReportStore(pool, {
+    isConfigured: () => true,
+    async upload() {},
+    async delete(key) { deletedKeys.push(key); },
+  });
+  await assert.rejects(store.saveForPatient(7, "reception-1", readReceptionReport(report)), /Connection lost during commit/);
+  assert.deepEqual(deletedKeys, []);
+  assert.equal(discarded, true);
 });

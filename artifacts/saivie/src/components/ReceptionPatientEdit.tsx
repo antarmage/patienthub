@@ -11,6 +11,7 @@ import { receptionRequest } from "@/lib/authenticatedFetch";
 import { calendarDateValue } from "@/lib/calendarDates";
 import type { ReceptionPatient } from "@/lib/receptionTimeline";
 import { useToast } from "@/hooks/use-toast";
+import { ReceptionReportUpload } from "./ReceptionReportUpload";
 
 interface EditablePatient {
   id: number;
@@ -148,7 +149,7 @@ export function ReceptionPatientEdit({ patient, onClose }: { patient: ReceptionP
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent className="left-0 top-0 flex h-[100dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col overflow-hidden rounded-none border-0 p-4 data-[state=closed]:animate-none data-[state=open]:animate-none sm:p-6">
       <DialogHeader className="shrink-0 pr-6 text-left">
-        <div className="flex min-w-0 items-center gap-3"><Button variant="outline" className="shrink-0" onClick={onClose}><ArrowLeft className="mr-1 h-4 w-4" />Back</Button><DialogTitle className="min-w-0 break-words leading-snug">Edit patient details · {patient.name}</DialogTitle></div>
+        <div className="flex min-w-0 flex-wrap items-center gap-3"><Button variant="outline" className="shrink-0" onClick={onClose}><ArrowLeft className="mr-1 h-4 w-4" />Back</Button><DialogTitle className="min-w-0 break-words leading-snug">Edit patient details · {patient.name}</DialogTitle>{record.isSuccess && <ReceptionReportUpload patient={{ id: patient.id }} patientName={record.data.name} />}</div>
         <DialogDescription>Receptionist editing is enabled. Changes are audited. This does not edit doctor-authored encounters, diagnoses or prescriptions.</DialogDescription>
       </DialogHeader>
       {record.isPending && <p role="status">Loading patient details...</p>}
