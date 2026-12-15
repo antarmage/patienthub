@@ -716,7 +716,9 @@ export default function ClinicianPortal() {
       if (!res.ok) throw new Error('Failed to fetch lab results');
       return res.json();
     },
-    enabled: !!selectedPatient
+    enabled: !!selectedPatient,
+    refetchOnWindowFocus: true,
+    refetchInterval: patientDetailTab === 'summary' ? 30_000 : false,
   });
   const labResults = labResultsQuery.data || [];
   const flaggedLabResults = labResults.filter((result: { status?: string }) =>
@@ -790,7 +792,9 @@ export default function ClinicianPortal() {
       if (!res.ok) throw new Error('Failed to fetch documents');
       return res.json();
     },
-    enabled: !!selectedPatient && (patientDetailTab === 'summary' || patientDetailTab === 'record' || patientDetailTab === 'consultation' || patientDetailTab === 'investigations')
+    enabled: !!selectedPatient && (patientDetailTab === 'summary' || patientDetailTab === 'record' || patientDetailTab === 'consultation' || patientDetailTab === 'investigations'),
+    refetchOnWindowFocus: true,
+    refetchInterval: patientDetailTab === 'summary' ? 30_000 : false,
   });
 
   const labDocumentsQuery = useQuery({
@@ -5337,6 +5341,9 @@ export default function ClinicianPortal() {
             />}
             {patientDetailTab === 'summary' && <PatientSummaryDashboard
               patient={surveyPatient}
+              reports={{ documents: patientDocumentsQuery.data || [], isLoading: patientDocumentsQuery.isLoading,
+                isError: patientDocumentsQuery.isError, onRetry: () => { void patientDocumentsQuery.refetch(); } }}
+              reportReading={<ReportReadingButton key={selectedPatient.id} patientId={selectedPatient.id} patientName={selectedPatient.name} />}
               appointmentId={activeAppointment?.id || selectedPatient.appointmentId}
               complaint={activeAppointment?.chiefComplaint || selectedPatient.appointmentChiefComplaint || activeAppointment?.reason}
               checkInVitals={activeAppointment?.vitals || selectedPatient.appointmentVitals}

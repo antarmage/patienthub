@@ -140,6 +140,7 @@ export function PregnancyOverview({
   onConsultation,
   onVitals,
   onViewHistory,
+  investigationReports,
 }: {
   patient: Record<string, unknown> & { id: number };
   appointments: Record<string, unknown>[];
@@ -153,6 +154,7 @@ export function PregnancyOverview({
   onConsultation?: () => void;
   onVitals?: () => void;
   onViewHistory?: () => void;
+  investigationReports?: React.ReactNode;
 }) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [showAllTrail, setShowAllTrail] = useState(false);
@@ -600,6 +602,7 @@ export function PregnancyOverview({
           priorityItems={priorityItems}
           investigations={preVisitInvestigations}
           investigationsReady={recordsReady}
+          investigationReports={investigationReports}
           medications={medications || []}
           medicationRecordsAvailable={medications !== undefined}
           allergies={baseline.allergies || "Not recorded"}

@@ -65,6 +65,7 @@ export function PregnancyPreVisit({
   visitContext,
   investigations,
   investigationsReady,
+  investigationReports,
   medications,
   medicationRecordsAvailable,
   allergies,
@@ -99,6 +100,7 @@ export function PregnancyPreVisit({
   };
   investigations: PregnancyPreVisitInvestigation[];
   investigationsReady: boolean;
+  investigationReports?: React.ReactNode;
   medications: PregnancyPreVisitMedication[];
   medicationRecordsAvailable: boolean;
   allergies: string;
@@ -273,7 +275,7 @@ export function PregnancyPreVisit({
 
       <div className="grid gap-5">
         <PreVisitInvestigations investigations={investigations} ready={investigationsReady}
-          emptyMessage="No investigation results are linked to this pregnancy." onViewHistory={onViewHistory} />
+          emptyMessage="No investigation results are linked to this pregnancy." onViewHistory={onViewHistory} reports={investigationReports} />
 
         <SummaryCard
           title="Current medicines"

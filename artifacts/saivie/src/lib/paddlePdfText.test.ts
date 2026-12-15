@@ -60,6 +60,7 @@ test("uses OCR for scans and preserves both outputs for mixed pages", async () =
     getTextContent: async () => ({ items: [{ str: text, hasEOL: true }] }),
     getOperatorList: async () => ({ fnArray: operators }),
   });
+
   assert.deepEqual(await readPdfPage(page("", []), imageOperators, async () => "11.7"), {
     nativeText: "", ocrText: "11.7",
   });
@@ -69,4 +70,18 @@ test("uses OCR for scans and preserves both outputs for mixed pages", async () =
   await assert.rejects(readPdfPage(page("", []), imageOperators, async () => {
     throw new Error("OCR unavailable");
   }), /OCR unavailable/);
+});
+
+test("reconstructs PDF rows from positioned columns without joining adjacent tests or dropping decimals", async () => {
+  const item = (str: string, x: number, y: number) => ({ str, hasEOL: false, transform: [12, 0, 0, 12, x, y] });
+  const result = await readPdfPage({
+    getTextContent: async () => ({ items: [
+      item("Haemoglobin", 40, 700), item("Glucose", 40, 680),
+      item("11.7", 250, 700), item("92", 250, 680),
+      item("g/dL", 320, 700), item("mg/dL", 320, 680),
+      item("12 - 15", 400, 700), item("70 - 100", 400, 680),
+    ] }),
+    getOperatorList: async () => ({ fnArray: [] }),
+  }, imageOperators, async () => { throw new Error("OCR should not run"); });
+  assert.equal(result.nativeText, "Haemoglobin 11.7 g/dL 12 - 15\nGlucose 92 mg/dL 70 - 100");
 });

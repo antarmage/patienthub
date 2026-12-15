@@ -126,12 +126,13 @@ function OtherResult({ result, showDate, showStatus }: { result: PreVisitInvesti
   );
 }
 
-export function PreVisitInvestigations({ investigations, ready, emptyMessage, unavailableMessage = "Investigation records are loading or unavailable.", onViewHistory }: {
+export function PreVisitInvestigations({ investigations, ready, emptyMessage, unavailableMessage = "Investigation records are loading or unavailable.", onViewHistory, reports }: {
   investigations: PreVisitInvestigation[];
   ready: boolean;
   emptyMessage: string;
   unavailableMessage?: string;
   onViewHistory?: () => void;
+  reports?: React.ReactNode;
 }) {
   const [category, setCategory] = useState<string | null>(null);
   const categories = [...new Set(investigations.map((result) => result.category?.trim()).filter((value): value is string => !!value))];
@@ -173,6 +174,7 @@ export function PreVisitInvestigations({ investigations, ready, emptyMessage, un
           {visible.some(referenceScale) && <p className="flex items-center gap-2 text-xs leading-5 text-[#6E655F]"><span aria-hidden="true" className="h-2 w-8 rounded-full bg-[#E1CCD9]" />Recorded reference range · dot shows result position</p>}
         </div>
       ) : <p className="mt-4 text-sm leading-5 text-saivie-plum/70">{ready ? emptyMessage : unavailableMessage}</p>}
+      {reports && <div className="mt-5 border-t border-[#E0D4C6] pt-4">{reports}</div>}
     </section>
   );
 }

@@ -12,8 +12,9 @@ import { hasHistoryValue } from "@/lib/receptionPatientHistory";
 import { PatientClinicalBrief, PatientConcernCard, PatientSummaryLayout } from "@/components/pregnancy-overview/PatientSummaryLayout";
 import { PreVisitSummaryCard } from "@/components/pregnancy-overview/PreVisitSummaryCard";
 import { PreVisitInvestigations } from "@/components/pregnancy-overview/PreVisitInvestigations";
+import { PatientReportsList } from "@/components/PatientReports";
 
-export function PatientSummaryDashboard({ patient, appointmentId, complaint, checkInVitals, visits, trail, onRecord, labs, bpLogs, weightLogs, medications, pregnancy, pregnancyContext, conceptionSection, sources, onConsultation, pregnancyData, onProfile, onVitals }: {
+export function PatientSummaryDashboard({ patient, appointmentId, complaint, checkInVitals, visits, trail, onRecord, labs, bpLogs, weightLogs, medications, pregnancy, pregnancyContext, conceptionSection, sources, onConsultation, pregnancyData, onProfile, onVitals, reports, reportReading }: {
   patient: { id?: number; name: string; history?: unknown; lmp?: string; cycleLength?: number | string; riskScore?: { level?: string; factors?: { factor: string }[] } };
   appointmentId?: number;
   complaint?: string;
@@ -32,6 +33,8 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
   onConsultation: () => void;
   pregnancyData?: { patient: Record<string, unknown> & { id: number }; appointments: Record<string, unknown>[]; visits: Record<string, unknown>[]; labs: Record<string, unknown>[]; documents?: Record<string, unknown>[]; ready: boolean };
   onProfile?: () => void; onVitals?: () => void;
+  reports?: Omit<React.ComponentProps<typeof PatientReportsList>, "patientId" | "pregnancy">;
+  reportReading?: React.ReactNode;
 }) {
   const readings = trail ? trailMeasurements(trail) : visits;
   const trends = summaryTrends(readings, bpLogs, weightLogs, labs);
@@ -59,12 +62,19 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
     };
   });
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "Not recorded" : "Not recorded";
+  const investigationReports = reports && <div className="space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-saivie-plum">Uploaded reports are patient-wide. Saved lab results appear above; check new values against the original.</p>
+      {reportReading}
+    </div>
+    <PatientReportsList {...reports} patientId={patient.id ?? pregnancyData?.patient.id} pregnancy={pregnancy} />
+  </div>;
   if (pregnancy && pregnancyData) return <PatientSummaryLayout>
       {sources.filter((source) => source.loading || source.failed).map((source) => <p key={source.label} role={source.failed ? "alert" : "status"} className="rounded-lg border p-3 text-sm">
         {source.failed ? `${source.label} unavailable; summary may be incomplete.` : `Loading ${source.label}...`}
         {source.failed && <Button variant="link" onClick={source.retry}>Retry {source.label}</Button>}</p>)}
       <PregnancyOverview key={pregnancyData.patient.id} patient={pregnancyData.patient} appointments={pregnancyData.appointments} visits={pregnancyData.visits} labs={pregnancyData.labs} medications={medications} documents={pregnancyData.documents}
-        canEdit recordsReady={pregnancyData.ready} onConsultation={onConsultation} onVitals={onVitals} onViewHistory={onRecord} />
+        canEdit recordsReady={pregnancyData.ready} onConsultation={onConsultation} onVitals={onVitals} onViewHistory={onRecord} investigationReports={investigationReports} />
   </PatientSummaryLayout>;
   return <PatientSummaryLayout>
       <div><h2 className="text-lg font-semibold text-saivie-teal">Patient Summary</h2><p className="text-xs text-saivie-plum">{pregnancy ? "Pregnancy overview" : "Pre-consultation overview"} · {visits.length} recorded visits</p></div>
@@ -81,7 +91,7 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
       </PatientClinicalBrief>
       <div className="grid gap-5">
         <PreVisitInvestigations key={patient.id ?? patient.name} investigations={investigations} ready={recordsReady} emptyMessage="No results recorded."
-          unavailableMessage="Results are loading or unavailable." onViewHistory={onRecord} />
+          unavailableMessage="Results are loading or unavailable." onViewHistory={onRecord} reports={investigationReports} />
         <PreVisitSummaryCard title="Current medications">
           {activeMedications.map((med) => <p key={med.id} className="text-sm">{[med.name, med.dose, med.frequency].filter(Boolean).join(" · ")}</p>)}
           {!activeMedications.length && <p className="text-sm">{recordsReady ? "No active medicines recorded." : "Medication records are loading or unavailable."}</p>}

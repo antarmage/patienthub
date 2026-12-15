@@ -145,3 +145,31 @@ it("doctor pregnancy summary uses saved-episode overview rather than global hist
     assert.ok(!html.includes("Add pregnancy"));
   } finally { client.clear(); }
 });
+
+it("shows newly uploaded reports before results exist in both general and pregnancy summaries", () => {
+  const reports = { documents: [{ id: 76, name: "Synthetic uploaded PDF", type: "Lab Report", date: "2026-12-14",
+    metadata: { patientDocumentId: 50, reviewed: false, dateKind: "upload" } }] };
+  const general = renderToStaticMarkup(<PatientSummaryDashboard {...props} patient={{ ...props.patient, id: 1 }} reports={reports} reportReading={<button>Review report rows</button>} />);
+  const client = new QueryClient();
+  client.setQueryData(["/api/patients", 1, "pregnancy-episodes"], []);
+  try {
+    const pregnancy = renderToStaticMarkup(<QueryClientProvider client={client}><PatientSummaryDashboard {...props} pregnancy reports={reports}
+      reportReading={<button>Review report rows</button>}
+      pregnancyData={{ patient: { ...props.patient, id: 1 }, appointments: [], visits: [], labs: [], documents: reports.documents, ready: true }} /></QueryClientProvider>);
+    for (const html of [general, pregnancy]) {
+      assert.match(html, /Synthetic uploaded PDF/);
+      assert.match(html, /button-view-report-76/);
+      assert.match(html, /Not clinically reviewed/);
+      assert.match(html, /Review report rows/);
+      assert.ok(html.indexOf("Synthetic uploaded PDF") > html.indexOf("Last investigations"));
+      assert.ok(html.indexOf("Synthetic uploaded PDF") < html.indexOf(html === general ? "Current medications" : "Current medicines"));
+      assert.match(html, /Uploaded reports are patient-wide/);
+    }
+  } finally { client.clear(); }
+});
+
+it("does not present report fetch failures as an empty upload list", () => {
+  const html = renderToStaticMarkup(<PatientSummaryDashboard {...props} reports={{ documents: [], isError: true, onRetry() {} }} />);
+  assert.match(html, /Couldn&#x27;t load reports/);
+  assert.doesNotMatch(html, /No lab or USG reports uploaded/);
+});
