@@ -755,10 +755,15 @@ export default function ClinicianPortal() {
   const activeConsultationScreenIndex = consultationScreens.findIndex((screen) =>
     screen.matches.includes(consultationStep),
   );
+  const backScreenLabel = patientDetailTab === 'summary' ? 'Back to patients'
+    : patientDetailTab === 'consultation' && activeConsultationScreenIndex > 0
+      ? `Back to ${consultationScreens[activeConsultationScreenIndex - 1].label}`
+      : 'Back to consultation';
   const goBackOneScreen = () => {
+    if (patientDetailTab === 'summary') { setActiveView('patient_list'); return; }
     if (patientDetailTab !== 'consultation') { setPatientDetailTab('consultation'); return; }
     if (activeConsultationScreenIndex > 0) { setConsultationStep(consultationScreens[activeConsultationScreenIndex - 1].id); return; }
-    setActiveView('patient_list');
+    setPatientDetailTab('summary');
   };
 
   const weightLogsQuery = useQuery<ClinicianWeightLog[]>({
@@ -5059,7 +5064,7 @@ export default function ClinicianPortal() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start gap-1">
                       <p className="min-w-0 break-words text-[20px] font-medium leading-[1.2]">{selectedPatient.name}</p>
-                      <Button type="button" variant="ghost" size="icon" className="ml-auto h-6 w-6 shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={goBackOneScreen} aria-label="Back to patients" title="Back to patients" data-testid="consultation-back-to-patients">
+                      <Button type="button" variant="ghost" size="icon" className="ml-auto h-6 w-6 shrink-0 text-white hover:bg-white/10 hover:text-white" onClick={goBackOneScreen} aria-label={backScreenLabel} title={backScreenLabel} data-testid="consultation-back">
                         <ChevronRight className="h-4 w-4 rotate-180" />
                       </Button>
                     </div>
@@ -5106,7 +5111,7 @@ export default function ClinicianPortal() {
             <header className={`bg-saivie-ivory border-b border-saivie-border shrink-0 z-10 shadow-sm relative w-full ${patientDetailTab === 'consultation' ? 'md:grid md:grid-cols-[minmax(0,1fr)_auto]' : ''}`}>
               <div className={`flex flex-wrap items-center justify-between gap-2 px-4 ${patientDetailTab === 'consultation' ? 'py-2' : 'py-3'}`}>
                  <div className="flex min-w-0 flex-wrap items-center gap-4">
-                      <Button variant="ghost" size="icon" className={`h-8 w-8 ${patientDetailTab === 'consultation' ? 'md:hidden' : ''}`} onClick={goBackOneScreen} aria-label="Back to patients">
+                      <Button variant="ghost" size="icon" className={`h-8 w-8 ${patientDetailTab === 'consultation' ? 'md:hidden' : ''}`} onClick={goBackOneScreen} aria-label={backScreenLabel}>
                         <ChevronRight className="w-4 h-4 text-saivie-plum rotate-180" />
                       </Button>
                     <div className={`flex items-center gap-3 ${patientDetailTab === 'consultation' ? 'md:hidden' : ''}`}>

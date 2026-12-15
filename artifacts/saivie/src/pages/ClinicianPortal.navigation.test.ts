@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 
@@ -64,8 +65,8 @@ test("consultation keeps patient context available across the three themed scree
   const consultationRailStart = source.lastIndexOf('data-testid="consultation-patient-rail"');
   const consultationRailEnd = source.indexOf("</aside>", consultationRailStart);
   const consultationRail = source.slice(consultationRailStart, consultationRailEnd);
-  assert.ok(consultationRail.includes('data-testid="consultation-back-to-patients"'));
-  assert.match(consultationRail, /aria-label="Back to patients"/);
+  assert.ok(consultationRail.includes('data-testid="consultation-back"'));
+  assert.match(consultationRail, /aria-label=\{backScreenLabel\}/);
   assert.match(source, /patientDetailTab === 'consultation' \? 'md:hidden' : ''/);
   assert.match(source, /data-testid="patient-file-menu"/);
   assert.match(source, /data-testid="consultation-context-menu"/);
@@ -103,6 +104,35 @@ test("consultation keeps patient context available across the three themed scree
   assert.match(source, /Review &amp; finish/);
   assert.doesNotMatch(source, /#5B3FD0|#8A72E8|#F0ECFF|#4D35B8|border-\[#E8E4F3\]/);
   assert.match(source, /activeConsultationScreenIndex \+ 1\]\.id/);
+});
+
+test("Back returns Reason to the patient Summary, preserves other workflow steps and exits only from Summary", () => {
+  const declaration = (name: string) => {
+    const node = nodes.find((node): node is ts.VariableDeclaration => ts.isVariableDeclaration(node) && node.name.getText(file) === name);
+    assert.ok(node?.initializer, `Missing ${name}`);
+    return `const ${name} = ${node.initializer.getText(file)};`;
+  };
+  const script = ts.transpileModule([
+    declaration("consultationScreens"), declaration("backScreenLabel"), declaration("goBackOneScreen"),
+    "goBackOneScreen(); backScreenLabel;",
+  ].join("\n"), { compilerOptions: { target: ts.ScriptTarget.ESNext } }).outputText;
+  for (const [tab, index, action, destination, label] of [
+    ["consultation", 0, "tab", "summary", "Back to consultation"],
+    ["consultation", 1, "step", "reason", "Back to Reason"],
+    ["consultation", 2, "step", "examine", "Back to Exam"],
+    ["summary", 0, "view", "patient_list", "Back to patients"],
+    ["investigations", 0, "tab", "consultation", "Back to consultation"],
+  ] as const) {
+    const actions: [string, string][] = [];
+    const actualLabel = runInNewContext(script, {
+      patientDetailTab: tab, activeConsultationScreenIndex: index,
+      setActiveView: (value: string) => actions.push(["view", value]),
+      setPatientDetailTab: (value: string) => actions.push(["tab", value]),
+      setConsultationStep: (value: string) => actions.push(["step", value]),
+    });
+    assert.deepEqual(actions, [[action, destination]]);
+    assert.equal(actualLabel, label);
+  }
 });
 
 test("consultation context strips appear in reference order on each workflow step", () => {

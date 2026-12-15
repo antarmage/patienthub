@@ -185,6 +185,7 @@ The sidebar and mobile drawer use ivory; the active item and curved connector us
 - Shared primitives keep existing sizes, semantics, clinical status colours and caller class overrides. Form boundaries and placeholder colours have explicit contrast; keyboard focus uses a two-pixel ring. Dialogs default to 16px mobile side margins. Print output omits the background wash.
 - Styles are local to `artifacts/saivie`, not the separate Desk, Recover, Gene or native mobile apps. Page-specific/custom elements retain their explicit styling rather than being overridden by broad CSS.
 - Doctor category lists, including Today's Appointments, have an Open details link to the patient Summary. Today's list includes the appointment ID so its complaint and check-in vitals remain attached when opening Consultation; opening details does not start or change the appointment status.
+- The clinician's in-screen Back action returns Reason to the same patient's Summary, retaining the selected appointment and consultation draft. Exam and Plan return to the preceding workflow screen; Back from Summary returns to the patient list. Desktop/mobile Back labels reflect their destination.
 
 ## Shared medicine autocomplete
 
