@@ -85,6 +85,21 @@ test("bulk report import is atomic, source-scoped and safe to retry", { skip: !p
       assert.equal(status?.importedCount, 0);
       assert.match(status?.warning || "", /No supported lab rows/);
     });
+    await t.test("preserves legacy patient-upload results without confusing them with a same-numbered document", async () => {
+      await pool.query(`
+        INSERT INTO documents(id,patient_id) VALUES(7,1);
+        INSERT INTO patient_documents(id,patient_id) VALUES(7,1);
+        INSERT INTO lab_results(patient_id,test_name,date,value,unit,results) VALUES
+          (1,'Glucose','2026-02-01',92,'mg/dL','{"source":"Patient-uploaded lab report","sourceDocumentId":7,"reviewed":true}');
+      `);
+      await saveReportImport(pool, await makeJob(7), reading);
+      await saveReportImport(pool, await makeJob(null, 7), reading);
+      const statuses = await reportImportStatuses(pool, 1);
+      assert.equal(statuses.find((item) => item.documentId === 7)?.importedCount, 3);
+      assert.equal(statuses.find((item) => item.patientDocumentId === 7)?.importedCount, 3);
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM lab_results WHERE results->>'sourcePatientDocumentId'='7'")).rows[0].n, 2);
+      assert.equal((await pool.query("SELECT results->>'reviewed' AS reviewed FROM lab_results WHERE results->>'source'='Patient-uploaded lab report'")).rows[0].reviewed, "true");
+    });
   } finally {
     await pool.query("DROP SCHEMA IF EXISTS report_import_test CASCADE");
     await pool.end();

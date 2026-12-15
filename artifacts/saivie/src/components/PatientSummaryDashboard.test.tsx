@@ -57,13 +57,15 @@ it("does not claim empty results or medications when records are unavailable", (
 it("general summary uses recorded lab flags and reference ranges without treating qualified values as exact", () => {
   const html = renderToStaticMarkup(<PatientSummaryDashboard {...props}
     labs={[
-      { date: "2026-01-02", testName: "Haemoglobin", value: 11.7, unit: "g/dL", results: { flag: "Low", referenceRange: "12–15" } },
-      { date: "2026-01-01", testName: "TSH", value: 0.01, results: { rawValue: "<0.01", referenceRange: "0.5–4" } },
+      { date: "2026-01-02", testName: "Haemoglobin", value: 11.7, unit: "g/dL", results: { flag: "Low", referenceRange: "12–15", autoRead: true, reviewed: false } },
+      { date: "2026-01-01", testName: "TSH", value: 0.01, results: { rawValue: "<0.01", referenceRange: "0.5–4", dateKind: "upload" } },
     ]} />);
   assert.match(html, /aria-label="Result 11.7 g\/dL; reference range 12–15"/);
   assert.match(html, /&lt;0.01/);
   assert.equal((html.match(/aria-label="Result /g) || []).length, 1);
   assert.match(html, /1 with recorded flag/);
+  assert.match(html, /not clinically verified/);
+  assert.match(html, /Report date unreadable; dated by upload/);
 });
 
 it("general summary offers recorded categories and numeric reference limits", () => {
