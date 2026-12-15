@@ -58,7 +58,7 @@ export async function saveReportImport(pool: Pool, job: ReportJob, reading: {
       ) r
       WHERE NOT EXISTS (
         SELECT 1 FROM lab_results l WHERE l.patient_id=$1 AND l.date=r.date
-          AND (l.results->>$3=$4 OR ($3='sourcePatientDocumentId'
+          AND ((l.results->>$3=$4 AND ($3<>'sourceDocumentId' OR coalesce(l.results->>'source','')<>'Patient-uploaded lab report')) OR ($3='sourcePatientDocumentId'
             AND l.results->>'source'='Patient-uploaded lab report' AND l.results->>'sourceDocumentId'=$4))
           AND lower(trim(l.test_name))=lower(trim(r.test_name))
           AND coalesce(l.results->>'rawValue', l.value::text, '')=r.results->>'rawValue'
@@ -70,14 +70,18 @@ export async function saveReportImport(pool: Pool, job: ReportJob, reading: {
       SELECT e.id, e.patient_id, l.id FROM pregnancy_episodes e
       JOIN lab_results l ON l.patient_id=e.patient_id
       WHERE e.patient_id=$1 AND e.details->>'status'='current'
-        AND l.results->>$2=$3 AND coalesce(l.results->>'dateKind','report')='report'
+        AND ((l.results->>$2=$3 AND ($2<>'sourceDocumentId' OR coalesce(l.results->>'source','')<>'Patient-uploaded lab report')) OR ($2='sourcePatientDocumentId'
+          AND l.results->>'source'='Patient-uploaded lab report' AND l.results->>'sourceDocumentId'=$3))
+        AND l.date=$4::date AND coalesce(l.results->>'dateKind','report')='report'
         AND (coalesce(e.details->>'startDate',e.details->>'lmp') IS NULL
           OR l.date::text>=coalesce(e.details->>'startDate',e.details->>'lmp'))
       ON CONFLICT DO NOTHING
-    `, [job.patient_id, sourceKey, sourceId]);
+    `, [job.patient_id, sourceKey, sourceId, reportDate || null]);
     await client.query(`
       UPDATE report_ocr_jobs SET state='ready', raw_text=$2, error=NULL, warning=$3,
-        imported_at=now(), imported_count=(SELECT count(*) FROM lab_results WHERE patient_id=$4 AND results->>$5=$6),
+        imported_at=now(), imported_count=(SELECT count(*) FROM lab_results l WHERE patient_id=$4
+          AND ((l.results->>$5=$6 AND ($5<>'sourceDocumentId' OR coalesce(l.results->>'source','')<>'Patient-uploaded lab report'))
+            OR ($5='sourcePatientDocumentId' AND l.results->>'source'='Patient-uploaded lab report' AND l.results->>'sourceDocumentId'=$6))),
         updated_at=now() WHERE id=$1
     `, [job.id, reading.rawText, warnings.join(" ") || null, job.patient_id, sourceKey, sourceId]);
     await client.query("COMMIT");

@@ -13,6 +13,7 @@ export type PreVisitInvestigation = {
   referenceRange?: string;
   category?: string;
   unverified?: boolean;
+  dateIsUpload?: boolean;
 };
 
 export function isFlaggedInvestigation(status?: string) {
@@ -86,6 +87,7 @@ function FlaggedResult({ result, featured, showDate }: { result: PreVisitInvesti
           {featured && <p className="mb-1 text-xs font-bold uppercase tracking-[0.12em]">Recorded flag</p>}
           <p className="break-words text-lg font-semibold leading-6 text-[#2A2622]">{result.testName}</p>
           {result.unverified && <p className="mt-1 text-xs text-amber-800">Auto-extracted · not clinically verified</p>}
+          {result.dateIsUpload && <p className="mt-1 text-xs text-amber-800">Report date unreadable; dated by upload.</p>}
         </div>
         {featured && <div className="flex flex-wrap items-center gap-3"><ResultValue result={result} featured /><Status result={result} /></div>}
         {!featured && <Status result={result} />}
@@ -122,6 +124,7 @@ function OtherResult({ result, showDate, showStatus }: { result: PreVisitInvesti
     <li className="min-w-0 text-[#2A2622]">
       <p className="break-words text-sm leading-5 text-[#6E655F]">{result.testName}</p>
       {result.unverified && <p className="mt-1 text-xs text-amber-800">Auto-extracted · not clinically verified</p>}
+      {result.dateIsUpload && <p className="mt-1 text-xs text-amber-800">Report date unreadable; dated by upload.</p>}
       <div className="mt-1"><ResultValue result={result} /></div>
       <RangeScale result={result} />
       {extra && <p className="mt-2 text-xs leading-5 text-[#6E655F]">{extra}</p>}

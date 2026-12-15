@@ -79,10 +79,30 @@ test("PatientReportsList shows lab/USG reports newest first and skips prescripti
 test("PatientReportsList empty state", () => {
   const html = renderToStaticMarkup(<PatientReportsList patientId={7} documents={[]} />);
   assert.ok(html.includes("No lab or USG reports uploaded."));
-  assert.match(html, /<tbody[^>]*><tr><td colSpan="4"[^>]*data-testid="reports-empty-state"><svg/);
+  assert.match(html, /<tbody[^>]*><tr><td colSpan="4"[^>]*data-testid="reports-empty-state">/);
   assert.match(html, /data-illustration-part="woman"/);
   assert.match(html, /aria-hidden="true"/);
   assert.match(html, /<th scope="col"[^>]*>Report<\/th>/);
+});
+
+test("shows all imported results, honest processing states and the standalone original without a delete action", () => {
+  const source = { id: -9, name: "Patient report", type: "Investigation Report", metadata: {
+    patientDocumentOnly: true, patientDocumentId: 9, reportImport: { state: "ready", importedCount: 24, warning: "Report date was not readable." },
+  } };
+  assert.deepEqual(reportFileLink(7, source), { url: "/api/patients/7/ocr-original/patient-document/9/file", external: false });
+  const html = renderToStaticMarkup(<PatientReportsList patientId={7} documents={[source]} onDelete={async () => {}}
+    labResults={Array.from({ length: 24 }, (_, i) => ({ id: i + 1, testName: `Test ${i + 1}`, date: "2026-12-10", unit: "mg/dL", value: null,
+      results: { sourcePatientDocumentId: 9, autoRead: true, reviewed: false, rawValue: "<0.01", dateKind: "upload", referenceRange: "0 - 1", flag: "L" } }))} />);
+  assert.match(html, /View all 24 results/);
+  assert.match(html, /Test 24/);
+  assert.match(html, /&lt;0\.01 mg\/dL/);
+  assert.match(html, /not clinically verified/);
+  assert.match(html, /Upload date \(report date unreadable\)/);
+  assert.match(html, /Recorded flag: L/);
+  assert.ok(!html.includes("button-delete-report--9"));
+  for (const [state, expected] of [["pending", /Importing results automatically/], ["failed", /Automatic import failed/], ["disabled", /Automatic import is disabled/]] as const) {
+    assert.match(renderToStaticMarkup(<PatientReportsList patientId={7} documents={[{ ...source, metadata: { ...source.metadata, reportImport: { state } } }]} />), expected);
+  }
 });
 
 test("report artwork appears only for empty results, not loading, failures or populated records", () => {

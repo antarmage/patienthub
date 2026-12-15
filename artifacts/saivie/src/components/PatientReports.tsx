@@ -145,34 +145,43 @@ export function PatientReportsList({ patientId, documents, labResults = [], isLo
         </td></tr>
       ) : (
         <>
-          {reports.map((doc) => (
-            <tr key={doc.id} data-testid={`report-row-${doc.id}`}>
+          {reports.map((doc) => {
+            const rows = labResults.filter((lab) => {
+              if (!lab.results || typeof lab.results !== "object") return false;
+              const details = lab.results as Record<string, unknown>;
+              const patientSource = details.sourcePatientDocumentId ??
+                (details.source === "Patient-uploaded lab report" ? details.sourceDocumentId : undefined);
+              return (doc.metadata?.patientDocumentOnly !== true && details.source !== "Patient-uploaded lab report" && Number(details.sourceDocumentId) === doc.id) ||
+                (doc.metadata?.patientDocumentId != null && Number(patientSource) === Number(doc.metadata.patientDocumentId));
+            });
+            return <React.Fragment key={doc.id}>
+            <tr data-testid={`report-row-${doc.id}`} className="[&>td]:align-top">
               <td className="px-3 py-2"><span className={`rounded px-1 text-center text-[10px] font-bold ${reportKind(doc) === "USG" ? "bg-violet-100 text-violet-700" : "bg-blue-100 text-blue-700"}`}>{reportKind(doc)}</span></td>
               <td className="max-w-48 break-words px-3 py-2 font-medium text-saivie-plum">
                 {doc.name || "Report"}{doc.metadata?.reviewed === false && <span className="block text-[10px] text-amber-800">Not clinically reviewed</span>}
+              </td>
+              <td className="whitespace-nowrap px-3 py-2 text-[10px] text-saivie-plum">{doc.metadata?.dateKind === "upload" && <span className="block">Uploaded </span>}{formatDate(doc.date)}</td>
+              <td className="px-3 py-2"><div className="flex items-center gap-2">
+                {reportFileLink(patientId, doc) ? <ReportViewButton patientId={patientId} doc={doc} /> : <span className="text-[10px] text-slate-400">No file</span>}
+                {onDelete && doc.id > 0 && <Button type="button" variant="outline" size="sm" className="h-7 gap-1 px-2 text-[11px] text-rose-700" aria-label={`Delete ${doc.name || "report"}`} data-testid={`button-delete-report-${doc.id}`} onClick={() => { setDeleteError(""); setSelectedReport(doc); }}>
+                  <Trash2 className="h-3 w-3" /> Delete
+                </Button>}
+              </div></td>
+            </tr>
+            {(doc.metadata?.reportImport || rows.length > 0) && <tr><td colSpan={4} className="px-3 pb-3 text-saivie-plum">
                 {doc.metadata?.reportImport && <div className="mt-1 text-xs">
                   {["pending", "processing"].includes(doc.metadata.reportImport.state) && <p role="status">Importing results automatically...</p>}
-                  {doc.metadata.reportImport.state === "ready" && <p>{doc.metadata.reportImport.importedCount ?? 0} result(s) on file. Auto-extracted values are not clinically verified.</p>}
+                  {doc.metadata.reportImport.state === "ready" && <p>{doc.metadata.reportImport.importedCount ?? rows.length} results on file. Auto-extracted values are not clinically verified. Extraction can miss results; view the original for the complete report.</p>}
                   {doc.metadata.reportImport.state === "failed" && <p role="alert" className="text-rose-700">{doc.metadata.reportImport.error || "Automatic import failed. Use Refresh / retry imports."}</p>}
                   {doc.metadata.reportImport.state === "disabled" && <p role="alert" className="text-amber-800">Automatic import is disabled on this server.</p>}
                   {doc.metadata.reportImport.warning && <p className="mt-1 text-amber-800">{doc.metadata.reportImport.warning}</p>}
                 </div>}
-                {(() => {
-                  const rows = labResults.filter((lab) => {
-                    if (!lab.results || typeof lab.results !== "object") return false;
-                    const details = lab.results as Record<string, unknown>;
-                    const patientSource = details.sourcePatientDocumentId ??
-                      (details.source === "Patient-uploaded lab report" ? details.sourceDocumentId : undefined);
-                    return (doc.metadata?.patientDocumentOnly !== true && details.source !== "Patient-uploaded lab report" && Number(details.sourceDocumentId) === doc.id) ||
-                      (doc.metadata?.patientDocumentId != null && Number(patientSource) === Number(doc.metadata.patientDocumentId));
-                  });
-                  if (!rows.length) return null;
-                  return <details className="mt-2">
+                {rows.length > 0 && <details className="mt-2">
                     <summary className="cursor-pointer py-2 text-sm text-saivie-teal">View all {rows.length} results</summary>
-                    <ul className="mt-2 space-y-3">
+                    <ul className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {rows.map((lab, index) => {
                         const details = lab.results as Record<string, unknown>;
-                        return <li key={lab.id ?? index} className="border-t border-saivie-border pt-2">
+                        return <li key={lab.id ?? index} className="min-w-0 break-words border-t border-saivie-border pt-2">
                           <p>{lab.testName}</p><p className="font-semibold">{recordedLabValue(lab)}</p>
                           {recordedLabReferenceRange(lab) && <p>Ref {recordedLabReferenceRange(lab)}</p>}
                           {typeof details.flag === "string" && details.flag && <p>Recorded flag: {details.flag}</p>}
@@ -181,18 +190,10 @@ export function PatientReportsList({ patientId, documents, labResults = [], isLo
                         </li>;
                       })}
                     </ul>
-                  </details>;
-                })()}
-              </td>
-              <td className="whitespace-nowrap px-3 py-2 text-[10px] text-saivie-plum">{doc.metadata?.dateKind === "upload" ? "Uploaded " : ""}{formatDate(doc.date)}</td>
-              <td className="px-3 py-2"><div className="flex items-center gap-2">
-                {reportFileLink(patientId, doc) ? <ReportViewButton patientId={patientId} doc={doc} /> : <span className="text-[10px] text-slate-400">No file</span>}
-                {onDelete && doc.id > 0 && <Button type="button" variant="outline" size="sm" className="h-7 gap-1 px-2 text-[11px] text-rose-700" aria-label={`Delete ${doc.name || "report"}`} data-testid={`button-delete-report-${doc.id}`} onClick={() => { setDeleteError(""); setSelectedReport(doc); }}>
-                  <Trash2 className="h-3 w-3" /> Delete
-                </Button>}
-              </div></td>
-            </tr>
-          ))}
+                  </details>}
+            </td></tr>}
+            </React.Fragment>;
+          })}
         </>
       )}
         </tbody>

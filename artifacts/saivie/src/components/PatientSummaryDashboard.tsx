@@ -60,6 +60,7 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
       value: recordedLabValue(lab) ?? "See report", numericValue: exactLabNumber(rawValue),
       status, referenceRange: recordedLabReferenceRange(lab), category: lab.category?.trim() || undefined,
       unverified: details.autoRead === true && details.reviewed !== true,
+      dateIsUpload: details.dateKind === "upload",
     };
   });
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "Not recorded" : "Not recorded";

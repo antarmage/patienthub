@@ -166,6 +166,7 @@ test("same-day records and labs stay separate unless explicitly linked", () => {
     visits: [visits[0]],
     labs: [labs[0]],
   });
+
   assert.deepEqual(
     episodeRecords(
       { ...episode, records: [{ kind: "visit", id: 2 }] },
@@ -175,6 +176,13 @@ test("same-day records and labs stay separate unless explicitly linked", () => {
     ),
     { appointments: [appointments[1]], visits: [visits[1]], labs: [] },
   );
+});
+test("upload dates never establish pregnancy attribution for unlinked auto-imported labs", () => {
+  const labs = [
+    { id: 8, date: "2020-02-01", results: { autoRead: true, dateKind: "upload" } },
+    { id: 9, date: "2020-02-01", results: { autoRead: true, dateKind: "report" } },
+  ];
+  assert.deepEqual(episodeRecords(episode, [], [], labs, [episode]).labs, [labs[1]]);
 });
 test("episode suggestions do not auto-assign records or parse ambiguous legacy LMP", () => {
   const patient = {

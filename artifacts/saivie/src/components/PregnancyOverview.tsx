@@ -482,6 +482,7 @@ export function PregnancyOverview({
         numericValue: exactLabNumber(rawValue),
         category: historyText(lab.category) || undefined,
         unverified: resultDetails.autoRead === true && resultDetails.reviewed !== true,
+        dateIsUpload: resultDetails.dateKind === "upload",
         status:
           historyText(lab.status) ||
           historyText(resultDetails.status) ||

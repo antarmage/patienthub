@@ -19,6 +19,7 @@ export function ReportReadingButton({ patientId }: { patientId: number; patientN
         queryClient.invalidateQueries({ queryKey: [`/api/patients/${patientId}/documents`] }),
         queryClient.invalidateQueries({ queryKey: [`/api/patients/${patientId}/lab-results`] }),
         queryClient.invalidateQueries({ queryKey: [`/api/patients/${patientId}/pregnancy-episodes`] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/patients", patientId, "pregnancy-episodes"] }),
       ]);
     } catch (issue) {
       setError(issue instanceof Error ? issue.message : "Could not refresh report imports.");

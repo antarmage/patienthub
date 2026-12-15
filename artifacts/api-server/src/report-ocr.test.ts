@@ -174,10 +174,11 @@ test("reads a synthetic PDF and its rendered image locally", { skip: process.env
 test("automatically imports stored and standalone reports, including previously ready OCR jobs", { skip: !process.env.TEST_OCR_DATABASE_URL || process.env.RUN_LOCAL_OCR_TESTS !== "true", timeout: 60_000 }, async () => {
   const testUrl = new URL(process.env.TEST_OCR_DATABASE_URL!);
   assert.ok(["localhost", "127.0.0.1"].includes(testUrl.hostname) && testUrl.pathname === "/saivie_report_import_test", "Use the isolated local report test database only.");
-  const pool = new Pool({ connectionString: process.env.TEST_OCR_DATABASE_URL });
+  const pool = new Pool({ connectionString: process.env.TEST_OCR_DATABASE_URL, options: "-c search_path=report_worker_test" });
   let stop = () => {};
   try {
     await pool.query(`
+      CREATE SCHEMA report_worker_test;
       CREATE TABLE patients (id serial PRIMARY KEY);
       CREATE TABLE patient_documents (id serial PRIMARY KEY, patient_id integer REFERENCES patients(id), doc_type text);
       CREATE TABLE documents (id serial PRIMARY KEY, patient_id integer REFERENCES patients(id), type text, category text, metadata jsonb);
@@ -227,6 +228,7 @@ test("automatically imports stored and standalone reports, including previously 
     assert.equal(Number((await pool.query("SELECT count(*) FROM report_ocr_jobs WHERE imported_count=1")).rows[0].count), 2);
   } finally {
     stop();
+    await pool.query("DROP SCHEMA IF EXISTS report_worker_test CASCADE");
     await pool.end();
   }
 });
