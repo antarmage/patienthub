@@ -27,7 +27,7 @@ if (Number.isNaN(port) || port <= 0) {
 const httpServer = createServer(app);
 
 ensureSchema().then(async () => {
-  if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") await ensureReportOcrSchema(pool);
+  await ensureReportOcrSchema(pool);
   await markPregnantIfUptPositive(pool);
   await registerRoutes(httpServer, app);
   await registerDeskRoutes(app);
@@ -45,7 +45,7 @@ ensureSchema().then(async () => {
     httpServer.on("close", stopCycleWorker);
     const stopReportFileDeletionWorker = startReportFileDeletionWorker(pool);
     httpServer.on("close", stopReportFileDeletionWorker);
-    if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") {
+    if (process.env.TESSERACT_REPORT_READING_ENABLED !== "false") {
       const stopOcrWorker = startReportOcrWorker(pool, {
         getDocument: async (id, patientId) => (await storage.getDocuments(patientId)).find((doc) => doc.id === id),
         getPatientDocument: (id) => storage.getPatientDocument(id),

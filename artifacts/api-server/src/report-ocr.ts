@@ -10,6 +10,7 @@ import { logger } from "./lib/logger";
 import { readS3ObjectAsBuffer } from "./lib/s3-storage";
 import { downloadFileAsBuffer } from "./google-drive";
 import { extractReportRows, type OcrResult } from "../../../lib/db/src/report-reading";
+import { saveReportImport, type ReportJob } from "./report-import";
 export { extractReportRows, extractReportDate, type OcrResult } from "../../../lib/db/src/report-reading";
 
 const exec = promisify(execFile);
@@ -18,7 +19,7 @@ const MAX_PAGES = 10;
 
 class ReportOcrError extends Error {}
 
-export async function readReportOcr(bytes: Buffer, mimeType: string): Promise<{ rawText: string; results: OcrResult[] }> {
+export async function readReportOcr(bytes: Buffer, mimeType: string): Promise<{ rawText: string; results: OcrResult[]; provider: string }> {
   if (!bytes.length || bytes.length > MAX_BYTES) throw new ReportOcrError("Report must be 10 MB or less.");
   const extensions: Record<string, string> = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" };
   const extension = extensions[mimeType];
@@ -40,9 +41,19 @@ export async function readReportOcr(bytes: Buffer, mimeType: string): Promise<{ 
       if (!Number.isInteger(pageCount) || pageCount < 1 || pageCount > MAX_PAGES) throw new ReportOcrError(`Reports must have between 1 and ${MAX_PAGES} readable pages.`);
     }
     const pages: string[] = [];
+    let usedNativeText = false;
+    let usedOcr = false;
     for (let page = 1; page <= pageCount; page++) {
       let image = input;
       if (mimeType === "application/pdf") {
+        const native = await exec("pdftotext", ["-f", String(page), "-l", String(page), "-layout", "-enc", "UTF-8", input, "-"], {
+          timeout: 30_000, maxBuffer: 1024 * 1024, env,
+        });
+        if (native.stdout.trim() && extractReportRows(native.stdout).length) {
+          pages.push(native.stdout.trim());
+          usedNativeText = true;
+          continue;
+        }
         const prefix = path.join(directory, "page");
         await exec("pdftoppm", ["-f", String(page), "-l", String(page), "-singlefile", "-scale-to", "2000", "-png", input, prefix], { timeout: 60_000, maxBuffer: 1024 * 1024, env });
         image = `${prefix}.png`;
@@ -55,12 +66,13 @@ export async function readReportOcr(bytes: Buffer, mimeType: string): Promise<{ 
       });
       if (!stdout.trim()) throw new ReportOcrError(`No readable text was found on page ${page}.`);
       pages.push(stdout.trim());
+      usedOcr = true;
       if (image !== input) await fs.unlink(image);
     }
     const rawText = pages.join("\n\n").trim();
     if (!rawText) throw new ReportOcrError("No readable text was found.");
     if (rawText.length > 100_000) throw new ReportOcrError("Report text exceeds the supported size.");
-    return { rawText, results: extractReportRows(rawText) };
+    return { rawText, results: extractReportRows(rawText), provider: usedNativeText ? usedOcr ? "pdf-text+tesseract" : "pdf-text" : "tesseract" };
   } finally {
     await fs.rm(directory, { recursive: true, force: true });
   }
@@ -81,10 +93,14 @@ export async function ensureReportOcrSchema(pool: Pool): Promise<void> {
       CHECK (num_nonnulls(document_id, patient_document_id) = 1)
     )
   `);
+  await pool.query(`
+    ALTER TABLE report_ocr_jobs ADD COLUMN IF NOT EXISTS imported_at timestamptz;
+    ALTER TABLE report_ocr_jobs ADD COLUMN IF NOT EXISTS imported_count integer;
+    ALTER TABLE report_ocr_jobs ADD COLUMN IF NOT EXISTS warning text;
+  `);
 }
 
-type Job = { id: string; patient_id: number; document_id: number | null; patient_document_id: number | null };
-type Source = { patientId: number; mimeType: string | null; fileData: string | null; s3Key: string | null; docType?: string | null };
+type Source = { patientId: number; mimeType: string | null; fileData: string | null; s3Key: string | null; docType?: string | null; uploadedAt?: string };
 
 export function registerReportOcrOriginalRoute(app: Express, dependencies: {
   authenticate(req: Request, res: Response): Promise<AccessActor | null>;
@@ -166,9 +182,9 @@ export function registerReportOcrOriginalRoute(app: Express, dependencies: {
 
 export async function processReportOcrJob(
   pool: Pool,
-  job: Job,
+  job: ReportJob,
   dependencies: {
-    getDocument(id: number, patientId: number): Promise<{ metadata: unknown } | undefined>;
+    getDocument(id: number, patientId: number): Promise<{ metadata: unknown; date?: string } | undefined>;
     getPatientDocument(id: number): Promise<Source | undefined>;
   },
 ): Promise<void> {
@@ -176,9 +192,11 @@ export async function processReportOcrJob(
     let sourceId = job.patient_document_id;
     let driveId: string | undefined;
     let driveSize: number | undefined;
+    let uploadDate = "";
     if (job.document_id) {
       const doc = await dependencies.getDocument(job.document_id, job.patient_id);
       if (!doc) throw new ReportOcrError("The report no longer exists.");
+      uploadDate = doc.date || "";
       const metadata = doc.metadata && typeof doc.metadata === "object" ? doc.metadata as Record<string, unknown> : {};
       const candidate = Number(metadata.patientDocumentId);
       if (Number.isSafeInteger(candidate) && candidate > 0) sourceId = candidate;
@@ -190,6 +208,7 @@ export async function processReportOcrJob(
     if (sourceId) {
       const file = await dependencies.getPatientDocument(sourceId);
       if (!file || file.patientId !== job.patient_id) throw new ReportOcrError("The original report could not be found.");
+      uploadDate = file.uploadedAt || uploadDate;
       if (file.fileData) {
         const data = file.fileData.replace(/^data:[^;]+;base64,/, "");
         if (data.length > Math.ceil(MAX_BYTES / 3) * 4) throw new ReportOcrError("Report must be 10 MB or less.");
@@ -204,7 +223,7 @@ export async function processReportOcrJob(
       mimeType = "application/pdf";
     } else throw new ReportOcrError("The original report could not be found.");
     const result = await readReportOcr(bytes, mimeType);
-    await pool.query("UPDATE report_ocr_jobs SET state = 'ready', raw_text = $2, error = NULL, updated_at = now() WHERE id = $1", [job.id, result.rawText]);
+    await saveReportImport(pool, job, { ...result, uploadDate });
   } catch (error) {
     logger.error({ jobId: job.id, errorType: error instanceof Error ? error.name : "Unknown" }, "Report OCR failed");
     const message = error instanceof ReportOcrError ? error.message : "Report reading failed. Check the original and retry.";
@@ -232,18 +251,14 @@ export function startReportOcrWorker(pool: Pool, dependencies: Parameters<typeof
         SELECT p.patient_id, p.id FROM patient_documents p
         WHERE lower(coalesce(p.doc_type,'')) = 'diagnostic'
           AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.patient_id = p.patient_id AND d.metadata->>'patientDocumentId' = p.id::text)
-          AND EXISTS (
-            SELECT 1 FROM lab_results r WHERE r.patient_id = p.patient_id
-              AND r.results->>'source' = 'Patient-uploaded lab report'
-              AND r.results->>'sourceDocumentId' = p.id::text
-          )
         ON CONFLICT (patient_document_id) DO NOTHING
       `);
-      const claimed = await pool.query<Job>(`
+      const claimed = await pool.query<ReportJob>(`
         UPDATE report_ocr_jobs SET state='processing', started_at=now(), updated_at=now()
         WHERE id = (
           SELECT id FROM report_ocr_jobs
-          WHERE state='pending' OR (state='processing' AND started_at < now() - interval '45 minutes')
+          WHERE state='pending' OR (state='ready' AND imported_at IS NULL)
+            OR (state='processing' AND started_at < now() - interval '45 minutes')
           ORDER BY id FOR UPDATE SKIP LOCKED LIMIT 1
         ) RETURNING id, patient_id, document_id, patient_document_id
       `);
