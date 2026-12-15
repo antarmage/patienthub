@@ -157,19 +157,23 @@ test("reads a synthetic PDF and its rendered image locally", { skip: process.env
     const pdfReading = await readReportOcr(pdf, "application/pdf");
     assert.match(pdfReading.rawText, /SYNTHETIC LAB REPORT/i);
     assert.match(pdfReading.rawText, /12\.4/);
+    assert.equal(pdfReading.provider, "pdf-text");
     assert.ok(pdfReading.results.some((row) => row.testName === "Hemoglobin" && row.value === "12.4" && row.unit === "g/dL"), pdfReading.rawText);
     await fs.writeFile(path.join(directory, "synthetic.pdf"), pdf);
     await exec("pdftoppm", ["-singlefile", "-png", path.join(directory, "synthetic.pdf"), path.join(directory, "synthetic")]);
     const imageReading = await readReportOcr(await fs.readFile(path.join(directory, "synthetic.png")), "image/png");
     assert.match(imageReading.rawText, /SYNTHETIC LAB REPORT/i);
     assert.match(imageReading.rawText, /12\.4/);
+    assert.equal(imageReading.provider, "tesseract");
     await assert.rejects(readReportOcr(syntheticPdf(11), "application/pdf"), /between 1 and 10/);
   } finally {
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
 
-test("automatically queues stored reports without saving clinical values", { skip: !process.env.TEST_OCR_DATABASE_URL || process.env.RUN_LOCAL_OCR_TESTS !== "true", timeout: 60_000 }, async () => {
+test("automatically imports stored and standalone reports, including previously ready OCR jobs", { skip: !process.env.TEST_OCR_DATABASE_URL || process.env.RUN_LOCAL_OCR_TESTS !== "true", timeout: 60_000 }, async () => {
+  const testUrl = new URL(process.env.TEST_OCR_DATABASE_URL!);
+  assert.ok(["localhost", "127.0.0.1"].includes(testUrl.hostname) && testUrl.pathname === "/saivie_report_import_test", "Use the isolated local report test database only.");
   const pool = new Pool({ connectionString: process.env.TEST_OCR_DATABASE_URL });
   let stop = () => {};
   try {
@@ -177,23 +181,25 @@ test("automatically queues stored reports without saving clinical values", { ski
       CREATE TABLE patients (id serial PRIMARY KEY);
       CREATE TABLE patient_documents (id serial PRIMARY KEY, patient_id integer REFERENCES patients(id), doc_type text);
       CREATE TABLE documents (id serial PRIMARY KEY, patient_id integer REFERENCES patients(id), type text, category text, metadata jsonb);
-      CREATE TABLE lab_results (patient_id integer, results jsonb);
+      CREATE TABLE lab_results (id serial PRIMARY KEY, patient_id integer, test_name text, date date, value real, unit text, results jsonb, notes text);
+      CREATE TABLE pregnancy_episodes (id serial PRIMARY KEY, patient_id integer, details jsonb);
+      CREATE TABLE pregnancy_episode_records (episode_id integer, patient_id integer, lab_result_id integer UNIQUE);
       INSERT INTO patients(id) VALUES (1),(2);
       INSERT INTO patient_documents(id,patient_id,doc_type) VALUES (2,1,'lab'),(4,2,'lab'),(6,1,'Diagnostic'),(7,1,'Prescription');
       INSERT INTO documents(id,patient_id,type,category,metadata) VALUES
         (3,1,'Lab Report','blood','{"patientDocumentId":2}'),
         (5,1,'Lab Report','blood','{"patientDocumentId":4}');
-      INSERT INTO lab_results(patient_id,results) VALUES (1,'{"source":"Patient-uploaded lab report","sourceDocumentId":6}');
     `);
     await ensureReportOcrSchema(pool);
+    await pool.query("INSERT INTO report_ocr_jobs(patient_id,document_id,state,raw_text) VALUES (1,3,'ready','old OCR')");
     stop = startReportOcrWorker(pool, {
-      getDocument: async (id, patientId) => patientId === 1 && (id === 3 || id === 5) ? { metadata: { patientDocumentId: id === 3 ? 2 : 4 } } : undefined,
-      getPatientDocument: async (id) => id === 2 || id === 4 || id === 6 ? { patientId: id === 4 ? 2 : 1, mimeType: "application/pdf", fileData: syntheticPdf().toString("base64"), s3Key: null } : undefined,
+      getDocument: async (id, patientId) => patientId === 1 && (id === 3 || id === 5) ? { metadata: { patientDocumentId: id === 3 ? 2 : 4 }, date: "2026-12-10" } : undefined,
+      getPatientDocument: async (id) => id === 2 || id === 4 || id === 6 ? { patientId: id === 4 ? 2 : 1, mimeType: "application/pdf", fileData: syntheticPdf().toString("base64"), s3Key: null, uploadedAt: "2026-12-10" } : undefined,
     });
     const deadline = Date.now() + 40_000;
     let rows: { state: string; raw_text: string | null }[] = [];
     while (Date.now() < deadline) {
-      rows = (await pool.query("SELECT state,raw_text FROM report_ocr_jobs WHERE document_id=3")).rows;
+      rows = (await pool.query("SELECT state,raw_text FROM report_ocr_jobs WHERE document_id=3 AND imported_at IS NOT NULL")).rows;
       if (rows[0]?.state === "ready" || rows[0]?.state === "failed") break;
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
@@ -216,7 +222,9 @@ test("automatically queues stored reports without saving clinical values", { ski
     assert.equal(patientUpload[0]?.state, "ready");
     assert.equal(Number((await pool.query("SELECT count(*) FROM report_ocr_jobs")).rows[0].count), 3);
     assert.equal(Number((await pool.query("SELECT count(*) FROM report_ocr_jobs WHERE patient_document_id=7")).rows[0].count), 0);
-    assert.equal(Number((await pool.query("SELECT count(*) FROM lab_results")).rows[0].count), 1);
+    assert.equal(Number((await pool.query("SELECT count(*) FROM lab_results")).rows[0].count), 2);
+    assert.equal(Number((await pool.query("SELECT count(*) FROM lab_results WHERE results->>'autoRead'='true' AND results->>'reviewed'='false'")).rows[0].count), 2);
+    assert.equal(Number((await pool.query("SELECT count(*) FROM report_ocr_jobs WHERE imported_count=1")).rows[0].count), 2);
   } finally {
     stop();
     await pool.end();

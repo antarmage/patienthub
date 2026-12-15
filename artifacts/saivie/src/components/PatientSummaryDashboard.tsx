@@ -59,15 +59,16 @@ export function PatientSummaryDashboard({ patient, appointmentId, complaint, che
       id: `${lab.date}:${lab.testName}:${index}`, date: lab.date, testName: lab.testName,
       value: recordedLabValue(lab) ?? "See report", numericValue: exactLabNumber(rawValue),
       status, referenceRange: recordedLabReferenceRange(lab), category: lab.category?.trim() || undefined,
+      unverified: details.autoRead === true && details.reviewed !== true,
     };
   });
   const text = (value: unknown) => typeof value === "string" && value.trim() ? value : Array.isArray(value) ? value.filter((item) => typeof item === "string").join(", ") || "Not recorded" : "Not recorded";
   const investigationReports = reports && <div className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-saivie-plum">Uploaded reports are patient-wide. Saved lab results appear above; check new values against the original.</p>
+      <p className="text-sm text-saivie-plum">Uploaded reports are patient-wide. Results import automatically; open the original to review auto-extracted values.</p>
       {reportReading}
     </div>
-    <PatientReportsList {...reports} patientId={patient.id ?? pregnancyData?.patient.id} pregnancy={pregnancy} />
+    <PatientReportsList {...reports} labResults={labs} patientId={patient.id ?? pregnancyData?.patient.id} pregnancy={pregnancy} />
   </div>;
   if (pregnancy && pregnancyData) return <PatientSummaryLayout>
       {sources.filter((source) => source.loading || source.failed).map((source) => <p key={source.label} role={source.failed ? "alert" : "status"} className="rounded-lg border p-3 text-sm">

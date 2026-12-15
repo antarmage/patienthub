@@ -41,7 +41,8 @@ import { calculateInvoiceQuote } from "../prime-pricing";
 import { registerOcrRoutes, registerPrescriptionReadingRoutes, scanClinicalDocument } from "../replit_integrations/ocr";
 import { OcrError } from "../replit_integrations/ocr/document";
 import { logger } from "../lib/logger";
-import { extractReportDate, extractReportRows, registerReportOcrOriginalRoute } from "../report-ocr";
+import { registerReportOcrOriginalRoute } from "../report-ocr";
+import { reportImportStatuses } from "../report-import";
 import { registerLocalReportRoutes } from "../local-reports";
 import { createLocalReportStore } from "../local-report-store";
 import { pool } from "../db";
@@ -2937,8 +2938,30 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
     if (sid != null && sid !== id) {
       return res.status(403).json({ error: "Forbidden" });
     }
-    const docs = await storage.getDocuments(id);
-    res.json(docs);
+    const [docs, statuses, originals] = await Promise.all([
+      storage.getDocuments(id),
+      reportImportStatuses(pool, id),
+      pool.query<{ id: number; file_name: string; uploaded_at: string }>(
+        "SELECT id, file_name, uploaded_at FROM patient_documents WHERE patient_id=$1 AND lower(coalesce(doc_type,''))='diagnostic'", [id],
+      ),
+    ]);
+    const linkedFiles = new Set(docs.map((doc) => Number((doc.metadata as { patientDocumentId?: unknown } | null)?.patientDocumentId)));
+    const importStatus = (documentId: number | null, fileId: number | null) =>
+      process.env.TESSERACT_REPORT_READING_ENABLED === "false" ? { state: "disabled" }
+        : statuses.find((status) => documentId !== null ? status.documentId === documentId : status.patientDocumentId === fileId) || { state: "pending" };
+    const documents = docs.map((doc) => {
+      const metadata = doc.metadata && typeof doc.metadata === "object" ? doc.metadata as Record<string, unknown> : {};
+      if (metadata.reviewed === true || !/lab|blood|investigation|usg|ultrasound|scan/i.test(`${doc.type || ""} ${doc.category || ""}`) ||
+          !(metadata.patientDocumentId || metadata.driveFileId)) return doc;
+      return { ...doc, metadata: { ...metadata, reportImport: importStatus(doc.id, null) } };
+    });
+    const unlinkedFiles = originals.rows.filter((file) => !linkedFiles.has(file.id)).map((file) => ({
+      id: -file.id, patientId: id, name: file.file_name, type: "Investigation Report", category: "investigation",
+      date: file.uploaded_at.slice(0, 10), uploadedBy: null, description: "Patient-uploaded diagnostic report.",
+      metadata: { patientDocumentId: file.id, patientDocumentOnly: true, reviewed: false, dateKind: "upload", reportImport: importStatus(null, file.id) },
+    }));
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json([...documents, ...unlinkedFiles]);
   });
 
   app.post("/api/patients/:id/documents", async (req, res) => {
@@ -3669,129 +3692,17 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
       const patient = await storage.getPatient(patientId);
       if (!patient) return res.status(404).json({ error: "Patient not found" });
 
-      // Link earlier auto-read results to the current pregnancy
-      await pool.query(
-        `INSERT INTO pregnancy_episode_records(episode_id, patient_id, lab_result_id)
-         SELECT e.id, e.patient_id, l.id FROM pregnancy_episodes e
-         JOIN lab_results l ON l.patient_id = e.patient_id AND l.results->>'autoRead' = 'true'
-         WHERE e.patient_id = $1 AND e.details->>'status' = 'current'
-           AND (coalesce(e.details->>'startDate', e.details->>'lmp') IS NULL
-                OR l.date::text >= coalesce(e.details->>'startDate', e.details->>'lmp'))
-         ON CONFLICT DO NOTHING`,
-        [patientId],
-      ).catch(() => {});
-
-      if (process.env.TESSERACT_REPORT_READING_ENABLED === "true") {
-        if (req.body?.retry === true) {
-          await pool.query("UPDATE report_ocr_jobs SET state='pending', error=NULL, updated_at=now() WHERE patient_id=$1 AND state='failed'", [patientId]);
-        }
-        const jobs = await pool.query<{
-          document_id: number | null; patient_document_id: number | null; name: string;
-          state: string; raw_text: string | null; error: string | null; report_kind: string;
-          drive_file_id: string | null; upload_date: string | null;
-        }>(`
-          SELECT j.document_id, j.patient_document_id, coalesce(d.name,p.file_name) AS name,
-                 j.state, j.raw_text, j.error,
-                 coalesce(d.type,'') || ' ' || coalesce(d.category,'') || ' ' || coalesce(p.label,'') AS report_kind,
-                 d.metadata->>'driveFileId' AS drive_file_id, d.date::text AS upload_date
-          FROM report_ocr_jobs j
-          LEFT JOIN documents d ON d.id=j.document_id AND d.patient_id=j.patient_id
-          LEFT JOIN patient_documents p ON p.id=j.patient_document_id AND p.patient_id=j.patient_id
-          WHERE j.patient_id=$1 AND (d.id IS NOT NULL OR p.id IS NOT NULL)
-          ORDER BY j.id
-        `, [patientId]);
-        const documents = jobs.rows.filter((job) => job.state === "ready" && job.raw_text).map((job) => ({
-          id: job.document_id ?? -(job.patient_document_id!),
-          name: job.name, date: extractReportDate(job.raw_text!), uploadDate: job.upload_date ?? "", results: job.patient_document_id !== null || /\b(?:lab|blood)\b/i.test(job.report_kind) ? extractReportRows(job.raw_text!) : [], rawText: job.raw_text,
-          warnings: ["Unverified OCR. Check patient identity, report date and every value against the original."],
-          provider: "tesseract",
-          ...(job.patient_document_id ? { sourceUrl: `/api/patients/${patientId}/ocr-original/patient-document/${job.patient_document_id}/file` }
-            : job.drive_file_id ? { sourceUrl: `https://drive.google.com/file/d/${encodeURIComponent(job.drive_file_id)}/view` }
-            : { sourceUrl: `/api/patients/${patientId}/ocr-original/document/${job.document_id}/file` }),
-        }));
-        const errors = jobs.rows.filter((job) => job.state === "failed").map((job) => `${job.name}: ${job.error || "Could not read report."}`);
-        const pending = jobs.rows.filter((job) => job.state === "pending" || job.state === "processing").length;
-        if (pending) errors.push(`${pending} report(s) are waiting to be read. Close and reopen to refresh.`);
-        res.setHeader("Cache-Control", "private, no-store");
-        return res.json({ documents, errors, requiresReview: true, message: jobs.rows.length ? "Reports read for review." : "No report readings are available yet. Try again shortly." });
+      if (process.env.TESSERACT_REPORT_READING_ENABLED === "false") {
+        return res.status(503).json({ error: "Automatic report import is disabled on this server." });
       }
-
-      const allDocs = await storage.getDocuments(patientId);
-      const labDocs = allDocs.filter((d: any) =>
-        (d.category === "Lab Report" || d.type === "Lab Report" || d.category === "blood") &&
-        (d.metadata?.driveFileId || d.metadata?.patientDocumentId),
-      );
-
-      if (labDocs.length === 0) {
-        return res.json({ extracted: 0, message: "No lab report PDFs found for this patient" });
+      if (req.body?.retry === true) {
+        await pool.query("UPDATE report_ocr_jobs SET state='pending', error=NULL, updated_at=now() WHERE patient_id=$1 AND state='failed'", [patientId]);
       }
-
-      const documents = [];
-      const errors: string[] = [];
-
-      for (const doc of labDocs) {
-        const metadata = doc.metadata && typeof doc.metadata === "object" ? doc.metadata as Record<string, unknown> : {};
-        const driveFileId = typeof metadata.driveFileId === "string" ? metadata.driveFileId : null;
-        const patientDocumentId = Number(metadata.patientDocumentId);
-        const hasPatientDocument = Number.isSafeInteger(patientDocumentId) && patientDocumentId > 0;
-        if (!driveFileId && !hasPatientDocument) continue;
-
-        try {
-          let reportBuffer: Buffer;
-          let reportMimeType = "application/pdf";
-          if (hasPatientDocument) {
-            const source = await storage.getPatientDocument(patientDocumentId);
-            if (!source || source.patientId !== patientId || !source.mimeType ||
-              !["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(source.mimeType)) {
-              throw new OcrError("The uploaded lab report file could not be found.", 404);
-            }
-            reportMimeType = source.mimeType;
-            if (source.s3Key) {
-              reportBuffer = await readS3ObjectAsBuffer(source.s3Key, 7 * 1024 * 1024);
-            } else if (source.fileData) {
-              reportBuffer = Buffer.from(source.fileData.replace(/^data:[^;]+;base64,/, ""), "base64");
-              if (reportBuffer.length > 7 * 1024 * 1024) {
-                throw new OcrError("File too large for processing.", 413);
-              }
-            } else {
-              throw new OcrError("The uploaded lab report file could not be found.", 404);
-            }
-          } else {
-            if (!driveFileId) throw new OcrError("The original lab report could not be found.", 404);
-            reportBuffer = await downloadFileAsBuffer(driveFileId, 7 * 1024 * 1024);
-          }
-          if (!reportBuffer.length) throw new OcrError("The uploaded lab report is empty.", 400);
-          const base64Report = reportBuffer.toString('base64');
-
-          if (reportBuffer.length > 7 * 1024 * 1024) {
-            errors.push(`File too large for processing: ${doc.name} (${(reportBuffer.length / 1024 / 1024).toFixed(1)} MB)`);
-            continue;
-          }
-
-          const reading = await scanClinicalDocument(base64Report, reportMimeType, "blood");
-          documents.push({
-            id: doc.id, name: doc.name, date: reading.date, uploadDate: typeof doc.date === "string" ? doc.date : "",
-            sourceUrl: hasPatientDocument
-              ? `/api/patients/${patientId}/documents/${doc.id}/file`
-              : `https://drive.google.com/file/d/${encodeURIComponent(driveFileId!)}/view`,
-            results: reading.results, rawText: reading.rawText, warnings: reading.warnings,
-            provider: reading.provider,
-          });
-        } catch (error) {
-          console.error("Lab document reading failed:", { documentId: doc.id });
-          errors.push(`Could not read document ${doc.id}: ${error instanceof Error ? error.message : "Document processing failed."}`);
-        }
-      }
-      res.json({
-        documents,
-        requiresReview: true,
-        documentsProcessed: labDocs.length,
-        errors,
-        message: "Reports read for review. No lab results have been saved.",
-      });
-    } catch (err: any) {
-      console.error("Lab extraction error:", err);
-      res.status(500).json({ error: "Failed to extract lab results: " + err.message });
+      res.setHeader("Cache-Control", "private, no-store");
+      res.json({ reports: await reportImportStatuses(pool, patientId), message: "Reports import automatically after upload. Failed reports have been queued for retry." });
+    } catch (error) {
+      console.error("Report import refresh failed:", { errorType: error instanceof Error ? error.name : "Unknown" });
+      res.status(500).json({ error: "Could not refresh report imports. Please retry." });
     }
   });
 

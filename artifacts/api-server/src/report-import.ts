@@ -42,9 +42,11 @@ export async function saveReportImport(pool: Pool, job: ReportJob, reading: {
     );
     if (!locked.rowCount) throw new Error("The report import job no longer exists.");
     if (locked.rows[0].imported_at) {
+      await client.query("UPDATE report_ocr_jobs SET state='ready', error=NULL, updated_at=now() WHERE id=$1", [job.id]);
       await client.query("COMMIT");
       return;
     }
+
     await client.query("SELECT pg_advisory_xact_lock($1::int, $2::int)", [84721, job.patient_id]);
     await client.query(`
       INSERT INTO lab_results(patient_id, test_name, date, value, unit, results, notes)
@@ -56,7 +58,9 @@ export async function saveReportImport(pool: Pool, job: ReportJob, reading: {
       ) r
       WHERE NOT EXISTS (
         SELECT 1 FROM lab_results l WHERE l.patient_id=$1 AND l.date=r.date
-          AND l.results->>$3=$4 AND lower(trim(l.test_name))=lower(trim(r.test_name))
+          AND (l.results->>$3=$4 OR ($3='sourcePatientDocumentId'
+            AND l.results->>'source'='Patient-uploaded lab report' AND l.results->>'sourceDocumentId'=$4))
+          AND lower(trim(l.test_name))=lower(trim(r.test_name))
           AND coalesce(l.results->>'rawValue', l.value::text, '')=r.results->>'rawValue'
           AND coalesce(l.unit,'')=coalesce(r.unit,'')
       )
@@ -87,4 +91,16 @@ export async function saveReportImport(pool: Pool, job: ReportJob, reading: {
   } finally {
     client.release(discard);
   }
+}
+
+export async function reportImportStatuses(pool: Pool, patientId: number) {
+  const { rows } = await pool.query<{
+    document_id: number | null; patient_document_id: number | null;
+    state: string; imported_count: number | null; error: string | null; warning: string | null;
+  }>(`SELECT document_id, patient_document_id, state, imported_count, error, warning
+      FROM report_ocr_jobs WHERE patient_id=$1`, [patientId]);
+  return rows.map((row) => ({
+    documentId: row.document_id, patientDocumentId: row.patient_document_id,
+    state: row.state, importedCount: row.imported_count, error: row.error, warning: row.warning,
+  }));
 }

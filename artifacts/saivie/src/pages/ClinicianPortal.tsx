@@ -718,7 +718,7 @@ export default function ClinicianPortal() {
     },
     enabled: !!selectedPatient,
     refetchOnWindowFocus: true,
-    refetchInterval: patientDetailTab === 'summary' ? 30_000 : false,
+    refetchInterval: ['summary', 'record', 'investigations'].includes(patientDetailTab) ? 10_000 : false,
   });
   const labResults = labResultsQuery.data || [];
   const flaggedLabResults = labResults.filter((result: { status?: string }) =>
@@ -794,7 +794,7 @@ export default function ClinicianPortal() {
     },
     enabled: !!selectedPatient && (patientDetailTab === 'summary' || patientDetailTab === 'record' || patientDetailTab === 'consultation' || patientDetailTab === 'investigations'),
     refetchOnWindowFocus: true,
-    refetchInterval: patientDetailTab === 'summary' ? 30_000 : false,
+    refetchInterval: ['summary', 'record', 'investigations'].includes(patientDetailTab) ? 10_000 : false,
   });
 
   const labDocumentsQuery = useQuery({
@@ -6495,7 +6495,7 @@ export default function ClinicianPortal() {
                 {labResultsQuery.isError && <p role="alert" className="text-xs text-destructive">Could not load investigation results. <button type="button" className="underline" onClick={() => labResultsQuery.refetch()}>Retry</button></p>}
                 {labResultsQuery.isSuccess && patientDocumentsQuery.isSuccess && !labResults.length && !patientDocumentsQuery.data.some((doc: any) => reportKind(doc) === "Lab") && <RecordScenarioIllustration pregnancy={showPregnancyContext} scenario="labs" decorative />}
                 {renderInvestigationsTab()}
-                <PatientReportsList pregnancy={showPregnancyContext} patientId={selectedPatient.id} documents={patientDocumentsQuery.data || []}
+                <PatientReportsList pregnancy={showPregnancyContext} patientId={selectedPatient.id} documents={patientDocumentsQuery.data || []} labResults={labResults}
                   isLoading={patientDocumentsQuery.isLoading} isError={patientDocumentsQuery.isError}
                   onRetry={() => patientDocumentsQuery.refetch()} onDelete={(id) => deletePatientReport(selectedPatient.id, id)} />
               </section>

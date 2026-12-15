@@ -182,6 +182,7 @@ function unlinkedCurrentLab(
 ) {
   if (episode.details.status !== "current") return false;
   if ((lab.results as { autoRead?: unknown } | null | undefined)?.autoRead !== true) return false;
+  if ((lab.results as { dateKind?: unknown } | null | undefined)?.dateKind === "upload") return false;
   if (allEpisodes.some((item) => item.records.some((link) => link.kind === "lab" && String(link.id) === String(lab.id)))) return false;
   const start = String(episode.details.startDate || episode.details.lmp || "").slice(0, 10);
   const date = String(lab.date || "").slice(0, 10);

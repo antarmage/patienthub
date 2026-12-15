@@ -45,10 +45,12 @@ export async function readReportOcr(bytes: Buffer, mimeType: string): Promise<{ 
     let usedOcr = false;
     for (let page = 1; page <= pageCount; page++) {
       let image = input;
+      let nativeText = "";
       if (mimeType === "application/pdf") {
         const native = await exec("pdftotext", ["-f", String(page), "-l", String(page), "-layout", "-enc", "UTF-8", input, "-"], {
           timeout: 30_000, maxBuffer: 1024 * 1024, env,
         });
+        nativeText = native.stdout.trim();
         if (native.stdout.trim() && extractReportRows(native.stdout).length) {
           pages.push(native.stdout.trim());
           usedNativeText = true;
@@ -65,7 +67,8 @@ export async function readReportOcr(bytes: Buffer, mimeType: string): Promise<{ 
         timeout: 120_000, maxBuffer: 1024 * 1024, env,
       });
       if (!stdout.trim()) throw new ReportOcrError(`No readable text was found on page ${page}.`);
-      pages.push(stdout.trim());
+      pages.push([nativeText, stdout.trim()].filter(Boolean).join("\n"));
+      if (nativeText) usedNativeText = true;
       usedOcr = true;
       if (image !== input) await fs.unlink(image);
     }

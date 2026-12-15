@@ -69,9 +69,9 @@ export function ReceptionReportUpload({ appointment, patient, patientName }: Upl
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Upload report · {patientName}</DialogTitle>
-          <DialogDescription>The original report is stored securely. A clinician must review the original before adding lab values to the record.</DialogDescription>
+          <DialogDescription>The original report is stored securely. Readable lab results import automatically in the background and are marked as not clinically verified.</DialogDescription>
         </DialogHeader>
-        {saved ? <p role="status" className="text-sm">Report uploaded. A clinician can add its values with Read Reports.</p> : <>
+        {saved ? <p role="status" className="text-sm">Report uploaded. Results will import automatically; the doctor can view the original and imported values in the patient summary.</p> : <>
           <label className="grid gap-1 text-sm">Report type
             <select className="min-h-11 rounded-md border bg-background px-2" value={kind} disabled={saving} onChange={(event) => {
               setKind(event.target.value === "investigation" ? "investigation" : "lab"); setUploadId(null);

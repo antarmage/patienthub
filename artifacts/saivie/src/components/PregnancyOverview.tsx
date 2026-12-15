@@ -481,6 +481,7 @@ export function PregnancyOverview({
         value: [rawValue, unit].filter(Boolean).join(" ") || "See report",
         numericValue: exactLabNumber(rawValue),
         category: historyText(lab.category) || undefined,
+        unverified: resultDetails.autoRead === true && resultDetails.reviewed !== true,
         status:
           historyText(lab.status) ||
           historyText(resultDetails.status) ||
