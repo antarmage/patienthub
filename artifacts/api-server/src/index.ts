@@ -9,6 +9,7 @@ import { synchronizeFollowUpCalls } from "./follow-up-calls";
 import { ensureReportOcrSchema, startReportOcrWorker } from "./report-ocr";
 import { startReportFileDeletionWorker } from "./report-deletion";
 import { storage } from "./storage";
+import { ensureInstallationIdentity, installation } from "./installation";
 
 const rawPort = process.env["PORT"];
 
@@ -26,26 +27,30 @@ if (Number.isNaN(port) || port <= 0) {
 
 const httpServer = createServer(app);
 
-ensureSchema().then(async () => {
+ensureInstallationIdentity(pool, installation).then(() => ensureSchema()).then(async () => {
   await ensureReportOcrSchema(pool);
-  await markPregnantIfUptPositive(pool);
+  if (installation.features.emr) await markPregnantIfUptPositive(pool);
   await registerRoutes(httpServer, app);
   await registerDeskRoutes(app);
   await registerGenomeRoutes(app);
   registerApiErrorHandler(app);
-  await synchronizeFollowUpCalls();
-  const followUpTimer = setInterval(() => {
-    synchronizeFollowUpCalls().catch((err) => logger.error({ err }, "Automatic follow-up call generation failed"));
-  }, 60 * 60 * 1000);
-  followUpTimer.unref();
-  httpServer.on("close", () => clearInterval(followUpTimer));
+  if (installation.features.reminders && installation.features.emr) {
+    await synchronizeFollowUpCalls();
+    const followUpTimer = setInterval(() => {
+      synchronizeFollowUpCalls().catch((err) => logger.error({ err }, "Automatic follow-up call generation failed"));
+    }, 60 * 60 * 1000);
+    followUpTimer.unref();
+    httpServer.on("close", () => clearInterval(followUpTimer));
+  }
   httpServer.listen(port, () => {
     logger.info({ port }, "Server listening");
-    const stopCycleWorker = startDailyCycleContentWorker(pool);
-    httpServer.on("close", stopCycleWorker);
+    if (installation.features.patient_portal && installation.features.ai) {
+      const stopCycleWorker = startDailyCycleContentWorker(pool);
+      httpServer.on("close", stopCycleWorker);
+    }
     const stopReportFileDeletionWorker = startReportFileDeletionWorker(pool);
     httpServer.on("close", stopReportFileDeletionWorker);
-    if (process.env.TESSERACT_REPORT_READING_ENABLED !== "false") {
+    if (installation.features.report_extraction && process.env.TESSERACT_REPORT_READING_ENABLED !== "false") {
       const stopOcrWorker = startReportOcrWorker(pool, {
         getDocument: async (id, patientId) => (await storage.getDocuments(patientId)).find((doc) => doc.id === id),
         getPatientDocument: (id) => storage.getPatientDocument(id),

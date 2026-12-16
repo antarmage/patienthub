@@ -1004,4 +1004,4 @@ export const insertGenomeAnalysisSchema = createInsertSchema(genomeAnalyses).omi
 export type InsertGenomeAnalysis = z.infer<typeof insertGenomeAnalysisSchema>;
 export type GenomeAnalysis = typeof genomeAnalyses.$inferSelect;
 
-export * from "./models/chat";
+export * from "./models/chat.ts";

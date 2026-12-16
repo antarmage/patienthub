@@ -1,8 +1,10 @@
 import type { Express, Request, Response } from "express";
 import { isReceptionReader } from "./reception-access";
+import type { Installation } from "@workspace/api-zod/client-installation";
 
 export type AccessActor = { userId: string; role: string; username?: string } | { patientId: number };
 export interface ClinicalAccessDependencies {
+  features?: Installation["features"];
   authenticate(req: Request, res: Response): Promise<AccessActor | null>;
   appointmentPatientId(id: number): Promise<number | null>;
   clinicalDetailsVisible?(): Promise<boolean>;
@@ -115,14 +117,14 @@ function ownPatient(actor: AccessActor, id: number): boolean {
   return "patientId" in actor && actor.patientId === id;
 }
 
-function restrictBody(req: Request, res: Response, allowed: Set<string>): boolean {
+function restrictBody(req: Request, res: Response, allowed: Set<string>, message = "Clinician access required for clinical fields"): boolean {
   if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
     res.status(400).json({ error: "Expected an object" });
     return false;
   }
   const forbidden = Object.keys(req.body).filter((key) => !allowed.has(key));
   if (forbidden.length) {
-    res.status(403).json({ error: "Clinician access required for clinical fields", fields: forbidden });
+    res.status(403).json({ error: message, fields: forbidden });
     return false;
   }
   return true;
@@ -163,22 +165,47 @@ export function registerClinicalAccess(app: Express, dependencies: ClinicalAcces
         return;
       }
       const clinician = isClinician(actor);
+      const emrEnabled = dependencies.features?.emr !== false;
+      const consultationEnabled = dependencies.features?.consultation !== false;
       const nutritionRead = read && res.locals.nutritionRead === true;
       const staff = isStaff(actor) || nutritionRead;
-      const receptionRead = read && isReceptionReader(actor) && await dependencies.clinicalDetailsVisible?.() === true;
+      const receptionRead = emrEnabled && read && isReceptionReader(actor) && await dependencies.clinicalDetailsVisible?.() === true;
       if (read) res.setHeader("Cache-Control", "private, no-store");
       const deny = () => res.status(403).json({ error: "Clinician access required" });
+      if (!read && patientRecord && !emrEnabled &&
+          !restrictBody(req, res, new Set(Object.keys(registrationFields)), "Clinical fields are not enabled in this installation's plan")) return;
+      if (!read && appointment && dependencies.features) {
+        const features = dependencies.features;
+        const unavailable = [
+          ...(!features.billing ? ["billingCode", "billingAmount", "paymentStatus", "insuranceClaim"] : []),
+          ...(!features.telemedicine ? ["telemedicineLink"] : []),
+          ...(!features.emr ? ["reason"] : []),
+        ].filter((field) => req.body?.[field] !== undefined);
+        if (unavailable.length || !features.telemedicine && req.body?.visitMode === "telemedicine") {
+          res.status(403).json({ error: "Appointment fields are not enabled in this installation's plan", fields: unavailable });
+          return;
+        }
+        if (!consultationEnabled) {
+          const fields = new Set(appointmentWriteFields);
+          for (const field of ["followUpDate", "surveyType", "surveyCompleted", "surveyOptional"]) fields.delete(field);
+          if (!restrictBody(req, res, fields, "Consultation fields are not enabled in this installation's plan")) return;
+          if (req.body?.status != null && !["scheduled", "booked", "confirmed", "checked-in", "cancelled", "no-show"].includes(String(req.body.status).toLowerCase())) {
+            res.status(403).json({ error: "Clinical appointment states require the consultation feature" });
+            return;
+          }
+        }
+      }
       if (invoice) {
         if (!staff && !(read && patientInvoice && ownPatient(actor, Number(patientInvoice[1])))) {
           res.status(403).json({ error: "Staff or own-patient invoice access required" });
           return;
         }
-        if (!read && !clinician && (req.body?.diagnosisEncounterId !== undefined || req.body?.diagnoses !== undefined)) {
+        if (!read && (!clinician || !emrEnabled) && (req.body?.diagnosisEncounterId !== undefined || req.body?.diagnoses !== undefined)) {
           deny();
           return;
         }
         if (staff && "role" in actor) res.locals.accessRole = actor.role;
-        if (staff && !clinician) {
+        if (staff && (!clinician || !emrEnabled)) {
           const json = res.json.bind(res);
           res.json = ((body: unknown) => json(res.statusCode >= 400 ? body : invoiceLogistics(body))) as Response["json"];
         }
@@ -253,10 +280,18 @@ export function registerClinicalAccess(app: Express, dependencies: ClinicalAcces
           res.status(403).json({ error: "Forbidden" });
           return;
         }
+        if (!emrEnabled) {
+          const json = res.json.bind(res);
+          res.json = ((body: unknown) => json(res.statusCode >= 400 ? body : patientLogistics(body))) as Response["json"];
+        }
         return next();
       }
       if (appointment && "patientId" in actor && read) {
         res.locals.accessPatientId = actor.patientId;
+        if (!emrEnabled) {
+          const json = res.json.bind(res);
+          res.json = ((body: unknown) => json(res.statusCode >= 400 ? body : project(body, appointmentLogisticsFields))) as Response["json"];
+        }
         return next();
       }
       if (!staff) {
@@ -299,7 +334,7 @@ export function registerClinicalAccess(app: Express, dependencies: ClinicalAcces
       }
 
       const json = res.json.bind(res);
-      if (!clinician && !nutritionRead && (patientRecord || patientListAlias || primeMutation)) {
+      if ((!clinician && !nutritionRead || !emrEnabled) && (patientRecord || patientListAlias || primeMutation)) {
         const patientResponse = (body: unknown) => path === "/api/postop/patients" ? recoveryPatientProjection(body) : receptionRead ? project(body, patientClinicalFields) : patientLogistics(body);
         res.json = ((body: unknown) => {
           if (res.statusCode >= 400) return json(body);
@@ -309,7 +344,7 @@ export function registerClinicalAccess(app: Express, dependencies: ClinicalAcces
           return json(patientResponse(body));
         }) as Response["json"];
       }
-      if (!clinician && appointment) {
+      if ((!clinician || !emrEnabled) && appointment) {
         res.json = ((body: unknown) => {
           if (res.statusCode >= 400) return json(body);
           if (body && typeof body === "object" && "appointment" in body) {

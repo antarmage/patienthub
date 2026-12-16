@@ -84,6 +84,7 @@ import {
 import { canManageVaccinationSchedules, canUseVaccinationWorkflow } from "../vaccination-access";
 import { isSurveyFollowUp, isSurveyOptional, readLabPrescription, sanitizeLabSurvey, surveyKindFor } from "../survey-kind";
 import { scorePatient, generateTrimesterChecklist, batchScorePatients } from "../risk-engine";
+import { installation } from "../installation";
 import { analyseGenome, analyseGenomeFromKey } from "../genome-engine";
 import multer from "multer";
 import {
@@ -450,6 +451,7 @@ export async function registerRoutes(
     appointment: async (id) => (await storage.getAppointments()).find((row) => row.id === id),
   });
   registerClinicalAccess(app, {
+    features: installation.features,
     authenticate: getAccessActor,
     appointmentPatientId: async (id) => (await storage.getAppointments()).find((item) => item.id === id)?.patientId ?? null,
     clinicalDetailsVisible: () => storage.getReceptionClinicalDetailsVisible(),
@@ -457,7 +459,8 @@ export async function registerRoutes(
   });
   registerReceptionAccessRoutes(app, {
     authenticate: getAccessActor,
-    clinicalDetailsVisible: () => storage.getReceptionClinicalDetailsVisible(),
+    clinicalDetailsVisible: async () => installation.features.emr && await storage.getReceptionClinicalDetailsVisible(),
+    canRecordVitals: installation.features.vitals,
     saveClinicalDetailsVisible: (visible, userId) => storage.saveReceptionClinicalDetailsVisible(visible, userId),
     getVitals: (id) => storage.getReceptionVitals(id),
     saveVitals: (id, body, userId) => storage.saveReceptionVitals(id, body, userId),
@@ -1266,7 +1269,7 @@ export async function registerRoutes(
     const patient = await storage.createPatient(req.body);
 
     // Send welcome WhatsApp to new patient
-    if (patient.phone) {
+    if (installation.features.reminders && patient.phone) {
       try {
         await whatsapp.sendWelcomeMessage(patient.phone, patient.name);
       } catch (err) {
@@ -1275,10 +1278,10 @@ export async function registerRoutes(
     }
 
     // Auto-score new patient
-    scorePatient(patient.id).catch(() => {});
+    if (installation.features.ai) scorePatient(patient.id).catch((err) => console.error("Automatic patient scoring failed:", err));
     // Auto-generate trimester checklist if LMP is set (pregnancy patient)
-    if (patient.lmp) {
-      generateTrimesterChecklist(patient.id).catch(() => {});
+    if (installation.features.ai && patient.lmp) {
+      generateTrimesterChecklist(patient.id).catch((err) => console.error("Automatic trimester checklist failed:", err));
     }
 
     res.status(201).json(patient);
@@ -1291,12 +1294,12 @@ export async function registerRoutes(
     if (!updated) return res.status(404).json({ error: "Patient not found" });
     // Re-score if clinically relevant fields changed
     const clinicalFields = ['lmp', 'bp', 'hb', 'weight', 'condition', 'type'];
-    if (clinicalFields.some(f => req.body[f] !== undefined)) {
-      scorePatient(id).catch(() => {});
+    if (installation.features.ai && clinicalFields.some(f => req.body[f] !== undefined)) {
+      scorePatient(id).catch((err) => console.error("Automatic patient scoring failed:", err));
     }
     // Regenerate trimester checklist if LMP changed
-    if (req.body.lmp) {
-      generateTrimesterChecklist(id).catch(() => {});
+    if (installation.features.ai && req.body.lmp) {
+      generateTrimesterChecklist(id).catch((err) => console.error("Automatic trimester checklist failed:", err));
     }
     res.json(updated);
   });
@@ -1424,7 +1427,7 @@ export async function registerRoutes(
     let notificationStatus = "not-sent";
 
     // A completed visit, including one created from a paper prescription, should not text the patient.
-    if (!suppressNotification && body.status !== "completed" && appt.patientId) {
+    if (installation.features.reminders && !suppressNotification && body.status !== "completed" && appt.patientId) {
       const patient = await storage.getPatient(appt.patientId);
       if (patient?.phone && (!patientConsultationUrl || whatsapp.isConfigured)) {
         try {
@@ -1463,7 +1466,7 @@ export async function registerRoutes(
     let notificationStatus = "not-sent";
 
     // Notify patient of telemedicine link
-    if (updated.patientId) {
+    if (installation.features.reminders && updated.patientId) {
       const patient = await storage.getPatient(updated.patientId);
       if (patient?.phone && whatsapp.isConfigured) {
         try {
@@ -1525,7 +1528,8 @@ export async function registerRoutes(
     // Auto-trigger post-visit WhatsApp summary when appointment is marked Completed
     // Guard against duplicate sends if appointment is updated to "completed" multiple times
     const newStatus = (patch.status || "").toLowerCase();
-    if (["clinician", "owner"].includes(res.locals.accessRole) && newStatus === "completed" && !postVisitSummarySentIds.has(id)) {
+    if (installation.features.reminders && installation.features.ai && installation.features.consultation &&
+        ["clinician", "owner"].includes(res.locals.accessRole) && newStatus === "completed" && !postVisitSummarySentIds.has(id)) {
       postVisitSummarySentIds.add(id);
       (async () => {
         try {
@@ -2201,7 +2205,7 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
     ).catch(() => {});
     res.status(201).json(result);
     // Auto-trigger risk re-score when new lab result is uploaded
-    scorePatient(id).catch(() => {});
+    if (installation.features.ai) scorePatient(id).catch((err) => console.error("Automatic patient scoring failed:", err));
   });
 
   app.get("/api/lab-tasks/:id/results", async (req, res) => {
@@ -3402,12 +3406,14 @@ Return JSON: { "type": "...", "urgent": false, "requestedDate": null, "appointme
             existingByName.set(name.toLowerCase().trim(), patient.id);
             imported++;
             // Send welcome WhatsApp for new patients synced from Google Sheets
-            if (phone) {
-              whatsapp.sendWelcomeMessage(phone, name).catch(() => {});
+            if (installation.features.reminders && phone) {
+              whatsapp.sendWelcomeMessage(phone, name).catch((err) => console.error("Synced-patient welcome failed:", err));
             }
             // Auto-score new patient from sheet sync
-            scorePatient(patient.id).catch(() => {});
-            if (lmpFixed) generateTrimesterChecklist(patient.id).catch(() => {});
+            if (installation.features.ai) {
+              scorePatient(patient.id).catch((err) => console.error("Automatic patient scoring failed:", err));
+              if (lmpFixed) generateTrimesterChecklist(patient.id).catch((err) => console.error("Automatic trimester checklist failed:", err));
+            }
           }
 
           if (parsed) {

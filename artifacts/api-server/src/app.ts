@@ -4,6 +4,8 @@ import session from "express-session";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
+import { installation } from "./installation";
+import { registerClientFeatureAccess } from "./client-feature-access";
 
 const app: Express = express();
 
@@ -49,6 +51,7 @@ app.use(
   }),
 );
 
+registerClientFeatureAccess(app, installation);
 app.use("/api", router);
 
 export function registerApiErrorHandler(app: Express) {

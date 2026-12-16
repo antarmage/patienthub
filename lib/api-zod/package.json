@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./lab-reading": "./src/lab-reading.ts"
+    "./lab-reading": "./src/lab-reading.ts",
+    "./client-installation": "./src/client-installation.ts"
   },
   "dependencies": {
     "zod": "catalog:"

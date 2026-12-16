@@ -99,6 +99,7 @@ export function prepareReceptionVitals(
 }
 
 export interface ReceptionAccessDependencies {
+  canRecordVitals?: boolean;
   authenticate(req: Request, res: Response): Promise<AccessActor | null>;
   clinicalDetailsVisible(): Promise<boolean>;
   saveClinicalDetailsVisible(visible: boolean, userId: string): Promise<void>;
@@ -125,7 +126,7 @@ export function registerReceptionAccessRoutes(app: Express, dependencies: Recept
   };
   app.get("/api/clinic/reception-access", async (req, res) => {
     if (!await authorize(req, res, false, true)) return;
-    res.json({ clinicalDetailsVisible: await dependencies.clinicalDetailsVisible(), canRecordVitals: true });
+    res.json({ clinicalDetailsVisible: await dependencies.clinicalDetailsVisible(), canRecordVitals: dependencies.canRecordVitals !== false });
   });
   app.put("/api/clinic/reception-access", async (req, res) => {
     const actor = await authorize(req, res, true);
@@ -133,7 +134,7 @@ export function registerReceptionAccessRoutes(app: Express, dependencies: Recept
     const parsed = z.object({ clinicalDetailsVisible: z.boolean() }).strict().safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: "Expected {clinicalDetailsVisible: boolean}" });
     await dependencies.saveClinicalDetailsVisible(parsed.data.clinicalDetailsVisible, actor.userId);
-    res.json({ ...parsed.data, canRecordVitals: true });
+    res.json({ ...parsed.data, canRecordVitals: dependencies.canRecordVitals !== false });
   });
   const handle = (write: boolean) => async (req: Request, res: Response) => {
     const actor = await authorize(req, res);
